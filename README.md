@@ -99,7 +99,21 @@ npm test                             # front-end tests
 - [x] H-1B sponsor lookup: badge on every application, live hint while typing a company
 - [x] User accounts: sign up, sign in, sign out; each user sees only their own applications
 - [x] CI: GitHub Actions builds and tests the back end and front end on every push
-- [ ] Cloud deployment
+- [x] Docker image (single origin, non-root) verified with the full QA suite
+- [ ] Live deployment
+
+## Deployment
+
+The whole app ships as one Docker image ([`Dockerfile`](Dockerfile)): the React build is served by
+Spring Boot from the same origin, so session cookies and CSRF work exactly as in development.
+The image runs as a non-root user and was checked by running the full
+[QA suite](https://github.com/PukarPuri17/job-tracker-qa) (73 tests) against it.
+
+- **Hosting:** Render web service from [`render.yaml`](render.yaml), deployed automatically on every push to `main`.
+- **Database:** Neon serverless PostgreSQL; Flyway migrates the schema on startup.
+- **Production settings** (environment variables): `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`,
+  `COOKIE_SECURE=true` (HTTPS-only session cookie), `PORT` (set by the host). HTTPS is terminated by the host;
+  `server.forward-headers-strategy=framework` makes the app aware of it.
 
 ## Author
 

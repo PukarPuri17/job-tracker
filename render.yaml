@@ -1,0 +1,23 @@
+# Render blueprint: creates the web service from the Dockerfile.
+# The database lives on Neon (free PostgreSQL that does not expire); its three
+# connection values are entered as secrets in the Render dashboard, never stored in git.
+services:
+  - type: web
+    name: job-tracker
+    runtime: docker
+    plan: free
+    region: ohio
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    autoDeploy: true
+    envVars:
+      - key: COOKIE_SECURE          # session cookie is HTTPS-only in production
+        value: "true"
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DATABASE_URL           # jdbc:postgresql://<neon-host>/<database>?sslmode=require
+        sync: false
+      - key: DATABASE_USER
+        sync: false
+      - key: DATABASE_PASSWORD
+        sync: false

@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/target
+.git
+.github
+*.md
+docker-compose.yml
+.local-test-account.txt
