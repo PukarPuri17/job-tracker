@@ -98,6 +98,35 @@ describe('Signing in', () => {
     expect(fetch.mock.calls.some(c => c[0] === '/api/auth/logout')).toBe(true)
   })
 
+  it('can sign in again right after signing out (regression test for QA BUG-002)', async () => {
+    let signedIn = true
+    const fetch = mockServer((url, init) => {
+      if (url === '/api/auth/me') {
+        document.cookie = 'XSRF-TOKEN=fresh-token'                 // a GET issues a new token
+        return json(signedIn ? { authenticated: true, user: USER } : { authenticated: false, user: null })
+      }
+      if (url === '/api/auth/logout') {
+        signedIn = false
+        document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT'   // server deletes it
+        return json(null, 204)
+      }
+      if (url === '/api/auth/login') {
+        const token = (init?.headers as Record<string, string> | undefined)?.['X-XSRF-TOKEN']
+        return token === 'fresh-token' ? json(USER) : json({ detail: 'Forbidden' }, 403)
+      }
+      return undefined
+    })
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await userEvent.type(await screen.findByLabelText('Email'), 'pukar@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'correct-horse-1')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    expect(fetch.mock.calls.filter(c => c[0] === '/api/auth/me').length).toBeGreaterThanOrEqual(2)
+  })
+
   it('goes back to sign-in if the session expires while using the app', async () => {
     mockServer(url => {
       if (url === '/api/auth/me') return json({ authenticated: true, user: USER })

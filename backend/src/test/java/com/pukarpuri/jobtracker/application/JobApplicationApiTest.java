@@ -95,6 +95,16 @@ class JobApplicationApiTest {
     }
 
     @Test
+    void companyAndRoleAreTrimmed() throws Exception {   // regression test for QA BUG-001
+        mvc.perform(post("/api/applications").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"company": "  Best Buy  ", "role": "  Software Engineer I ", "status": "APPLIED"}
+                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.company").value("Best Buy"))
+                .andExpect(jsonPath("$.role").value("Software Engineer I"));
+    }
+
+    @Test
     void deleteRemovesTheApplication() throws Exception {
         long id = create("3M", "QA Engineer", "SAVED");
         mvc.perform(delete("/api/applications/{id}", id)).andExpect(status().isNoContent());

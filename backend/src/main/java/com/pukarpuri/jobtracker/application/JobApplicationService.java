@@ -35,7 +35,7 @@ public class JobApplicationService {
 
     @Transactional
     public ApplicationResponse create(Long userId, ApplicationRequest request) {
-        JobApplication application = new JobApplication(userId, request.company(), request.role(), request.status());
+        JobApplication application = new JobApplication(userId, request.company().trim(), request.role().trim(), request.status());
         apply(request, application);
         return toResponse(repository.save(application));
     }
@@ -43,8 +43,8 @@ public class JobApplicationService {
     @Transactional
     public ApplicationResponse update(Long userId, Long id, ApplicationRequest request) {
         JobApplication application = find(userId, id);
-        application.setCompany(request.company());
-        application.setRole(request.role());
+        application.setCompany(request.company().trim());
+        application.setRole(request.role().trim());
         application.setStatus(request.status());
         apply(request, application);
         return toResponse(repository.saveAndFlush(application));

@@ -79,6 +79,8 @@ export function ApplicationForm({ onSubmit }: Props) {
   return (
     <form className="card form" onSubmit={handleSubmit} noValidate aria-label="Add application">
       <h2>Add an application</h2>
+      {/* Locked while saving, so typing is not erased when the form resets (QA BUG-003). */}
+      <fieldset className="fields" disabled={saving}>
       <div className="grid">
         {field('company', 'Company *', <>
           <input value={form.company} onChange={e => set('company')(e.target.value)} placeholder="Best Buy" />
@@ -103,6 +105,7 @@ export function ApplicationForm({ onSubmit }: Props) {
       </div>
       {field('notes', 'Notes',
         <textarea rows={2} value={form.notes} onChange={e => set('notes')(e.target.value)} />)}
+      </fieldset>
       {formError && <p className="error" role="alert">{formError}</p>}
       <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Add application'}</button>
     </form>

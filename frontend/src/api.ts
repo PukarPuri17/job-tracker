@@ -79,12 +79,25 @@ export function setUnauthorizedHandler(handler: () => void) {
   onUnauthorized = handler
 }
 
+/**
+ * The server deletes the CSRF cookie at sign-out, so the next sign-in would be refused (QA BUG-002).
+ * Any GET makes the server issue a fresh token, so fetch one when it is missing.
+ */
+async function ensureCsrfToken(): Promise<string | undefined> {
+  if (!csrfToken()) {
+    await fetch('/api/auth/me', { credentials: 'same-origin' })
+  }
+  return csrfToken()
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {}
   if (init?.body) headers['Content-Type'] = 'application/json'
   const method = init?.method ?? 'GET'
-  const token = csrfToken()
-  if (method !== 'GET' && token) headers['X-XSRF-TOKEN'] = token
+  if (method !== 'GET') {
+    const token = await ensureCsrfToken()
+    if (token) headers['X-XSRF-TOKEN'] = token
+  }
 
   const response = await fetch(url, { ...init, headers, credentials: 'same-origin' })
   if (response.status === 401 && !url.startsWith('/api/auth/')) {
