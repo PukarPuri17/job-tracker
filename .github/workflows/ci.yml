@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  backend:
+    name: Back end (Java 21, Maven)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      # Tests use an in-memory H2 database in PostgreSQL mode, so no database service is needed.
+      - name: Build and test
+        run: ./mvnw -B verify
+
+      - name: Test report
+        if: always()
+        run: |
+          echo "## Back-end tests" >> "$GITHUB_STEP_SUMMARY"
+          grep -h -o 'testsuite [^>]*' target/surefire-reports/TEST-*.xml \
+            | sed -E 's/.*name="[^"]*\.([^".]*)".*tests="([0-9]*)".*failures="([0-9]*)".*/- \1: \2 tests, \3 failures/' \
+            >> "$GITHUB_STEP_SUMMARY" || true
+
+  frontend:
+    name: Front end (Node, Vite)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build

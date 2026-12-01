@@ -1,5 +1,7 @@
 # Job Application Tracker
 
+[![CI](https://github.com/PukarPuri17/job-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/PukarPuri17/job-tracker/actions/workflows/ci.yml)
+
 A full-stack web app for tracking job applications through the hiring process
 (saved → applied → interviewing → offer / rejected), built with Java Spring Boot,
 PostgreSQL and React. It will also flag whether a company sponsors H-1B visas,
@@ -96,7 +98,8 @@ npm test                             # front-end tests
 - [x] Front-end tests (15 passing)
 - [x] H-1B sponsor lookup: badge on every application, live hint while typing a company
 - [x] User accounts: sign up, sign in, sign out; each user sees only their own applications
-- [ ] CI and cloud deployment
+- [x] CI: GitHub Actions builds and tests the back end and front end on every push
+- [ ] Cloud deployment
 
 ## Author
 
