@@ -1,5 +1,6 @@
 package com.pukarpuri.jobtracker.application;
 
+import com.pukarpuri.jobtracker.sponsor.SponsorService;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,27 +15,29 @@ public class JobApplicationService {
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private final JobApplicationRepository repository;
+    private final SponsorService sponsors;
 
-    public JobApplicationService(JobApplicationRepository repository) {
+    public JobApplicationService(JobApplicationRepository repository, SponsorService sponsors) {
         this.repository = repository;
+        this.sponsors = sponsors;
     }
 
     public List<ApplicationResponse> list(ApplicationStatus status) {
         List<JobApplication> found = status == null
                 ? repository.findAll(NEWEST_FIRST)
                 : repository.findByStatus(status, NEWEST_FIRST);
-        return found.stream().map(ApplicationResponse::from).toList();
+        return found.stream().map(this::toResponse).toList();
     }
 
     public ApplicationResponse get(Long id) {
-        return ApplicationResponse.from(find(id));
+        return toResponse(find(id));
     }
 
     @Transactional
     public ApplicationResponse create(ApplicationRequest request) {
         JobApplication application = new JobApplication(request.company(), request.role(), request.status());
         apply(request, application);
-        return ApplicationResponse.from(repository.save(application));
+        return toResponse(repository.save(application));
     }
 
     @Transactional
@@ -44,12 +47,17 @@ public class JobApplicationService {
         application.setRole(request.role());
         application.setStatus(request.status());
         apply(request, application);
-        return ApplicationResponse.from(repository.saveAndFlush(application));
+        return toResponse(repository.saveAndFlush(application));
     }
 
     @Transactional
     public void delete(Long id) {
         repository.delete(find(id));
+    }
+
+    /** Every response carries the company's H-1B sponsorship summary. */
+    private ApplicationResponse toResponse(JobApplication application) {
+        return ApplicationResponse.from(application, sponsors.lookup(application.getCompany()));
     }
 
     private JobApplication find(Long id) {

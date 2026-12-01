@@ -1,4 +1,5 @@
 import { STATUSES, STATUS_LABELS, type Application, type Status } from './api'
+import { SponsorBadge } from './SponsorBadge'
 
 interface Props {
   applications: Application[]
@@ -18,6 +19,7 @@ export function ApplicationList({ applications, onStatusChange, onDelete }: Prop
           <div className="item-main">
             <h3>{app.company}</h3>
             <p className="role">{app.role}</p>
+            <SponsorBadge sponsor={app.sponsor} />
             <p className="meta">
               {[app.location, app.appliedDate && `Applied ${app.appliedDate}`].filter(Boolean).join(' · ')}
               {app.jobUrl && <> · <a href={app.jobUrl} target="_blank" rel="noreferrer">Posting</a></>}

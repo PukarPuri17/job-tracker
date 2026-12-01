@@ -8,9 +8,11 @@ function app(overrides: Partial<Application>): Application {
   return {
     id: 1, company: 'Best Buy', role: 'Software Engineer I', status: 'APPLIED',
     location: 'Richfield, MN', jobUrl: null, appliedDate: '2026-11-28', notes: null,
-    createdAt: '2026-12-01T03:00:00', updatedAt: '2026-12-01T03:00:00', ...overrides,
+    createdAt: '2026-12-01T03:00:00', updatedAt: '2026-12-01T03:00:00', sponsor: null, ...overrides,
   }
 }
+
+const NO_SPONSOR = { query: '', matchType: 'NONE', matches: [], dataPeriod: 'FY2026 Q4' }
 
 function json(body: unknown, status = 200) {
   return new Response(status === 204 ? null : JSON.stringify(body), {
@@ -20,7 +22,8 @@ function json(body: unknown, status = 200) {
 
 /** Replaces fetch with a fake back end; returns the mock so tests can check what was sent. */
 function mockApi(handler: (url: string, init?: RequestInit) => Response) {
-  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => handler(String(input), init))
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
+    String(input).startsWith('/api/sponsors/') ? json(NO_SPONSOR) : handler(String(input), init))
 }
 
 describe('Job Application Tracker', () => {
@@ -88,6 +91,36 @@ describe('Job Application Tracker', () => {
     const put = fetch.mock.calls.find(c => c[1]?.method === 'PUT')!
     expect(put[0]).toBe('/api/applications/1')
     expect(JSON.parse(put[1]!.body as string)).toMatchObject({ company: 'Best Buy', status: 'OFFER', location: 'Richfield, MN' })
+  })
+
+  it('shows each company’s H-1B sponsorship on its card', async () => {
+    mockApi(() => json([
+      app({ id: 2, company: 'Best Buy', sponsor: { matchType: 'EXACT', employerName: 'BEST BUY CO., INC.',
+        totalFilings: 39, entryTechFilings: 5, medianEntryWage: 139498, dataPeriod: 'FY2026 Q4' } }),
+      app({ id: 3, company: 'Tiny Startup', sponsor: { matchType: 'NONE', employerName: null,
+        totalFilings: null, entryTechFilings: null, medianEntryWage: null, dataPeriod: 'FY2026 Q4' } }),
+    ]))
+    render(<App />)
+
+    expect(await screen.findByText(/Sponsors H-1B · 39 filings · 5 entry-level tech \(median \$139k\)/)).toBeInTheDocument()
+    expect(screen.getByText('No H-1B filings found (FY2026 Q4)')).toBeInTheDocument()
+  })
+
+  it('hints whether a company sponsors H-1B while you type its name', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => String(input).startsWith('/api/sponsors/')
+      ? json({ query: 'Amazon', matchType: 'SIMILAR', dataPeriod: 'FY2026 Q4',
+          matches: [{ employerName: 'AMAZON.COM SERVICES LLC', totalFilings: 3601, entryTechFilings: 202, medianEntryWage: 136100 }] })
+      : json([]))
+    render(<App />)
+    await screen.findByText('No applications here yet.')
+
+    await userEvent.type(screen.getByPlaceholderText('Best Buy'), 'Amazon')
+
+    expect(await screen.findByText(
+      'Closest match AMAZON.COM SERVICES LLC: sponsors H-1B · 3601 filings, 202 entry-level tech (FY2026 Q4)')).toBeInTheDocument()
+    const lookups = vi.mocked(fetch).mock.calls.filter(c => String(c[0]).startsWith('/api/sponsors/'))
+    expect(lookups).toHaveLength(1)                       // waited for typing to pause: one request, not six
+    expect(String(lookups[0][0])).toBe('/api/sponsors/lookup?company=Amazon')
   })
 
   it('shows a clear message when the server cannot be reached', async () => {

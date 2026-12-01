@@ -76,5 +76,13 @@ button[disabled] { opacity: 0.6; cursor: default; }
 .link-danger { background: none; border: 0; color: var(--danger); cursor: pointer; font: inherit; font-size: 0.85rem; }
 @media (max-width: 520px) { .item { flex-direction: column; } .item-actions { flex-direction: row; align-items: center; } }
 
+.sponsor { font-size: 0.8rem; margin-top: 6px; display: inline-block; padding: 2px 8px; border-radius: 999px; }
+.sponsor-yes { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
+.sponsor-some { background: color-mix(in srgb, var(--muted) 15%, transparent); color: var(--text); }
+.sponsor-none { background: color-mix(in srgb, var(--muted) 12%, transparent); color: var(--muted); }
+.hint { font-size: 0.78rem; }
+.hint-yes { color: var(--accent); }
+.hint-none { color: var(--muted); }
+
 .status-offer { border-color: var(--accent); }
 .status-rejected, .status-withdrawn { color: var(--muted); }

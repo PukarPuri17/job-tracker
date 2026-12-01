@@ -24,6 +24,9 @@ using data from my [H-1B sponsor data pipeline](https://github.com/PukarPuri17/h
 | POST | `/api/applications` | Create (201 + `Location` header) |
 | PUT | `/api/applications/{id}` | Update |
 | DELETE | `/api/applications/{id}` | Delete (204) |
+| GET | `/api/sponsors/lookup?company=Best Buy` | H-1B sponsorship for a company: exact match, similar names, or none |
+
+Every application response also includes a `sponsor` summary for its company.
 
 Errors use RFC 9457 problem details. Validation errors include a field-to-message map:
 
@@ -31,6 +34,20 @@ Errors use RFC 9457 problem details. Validation errors include a field-to-messag
 {"status": 400, "detail": "Validation failed",
  "errors": {"company": "must not be blank", "status": "must not be null"}}
 ```
+
+## H-1B sponsor lookup
+
+Each application shows whether its company sponsored H-1B visas, how many filings were
+entry-level tech roles, and their median salary. The data comes from U.S. Department of Labor
+filings (FY2026 Q4), processed by my [H-1B sponsor data pipeline](https://github.com/PukarPuri17/h1b-sponsor-pipeline)
+and exported with [`scripts/export_sponsors.py`](scripts/export_sponsors.py) (21,116 employers).
+
+- **Same matching rules as the pipeline.** `EmployerNames.key()` upper-cases, strips punctuation and legal
+  suffixes (Inc, LLC, Corp...), so "Best Buy" matches "BEST BUY CO., INC.". Tests check it against the
+  pipeline's own output.
+- **Exact first, then similar.** "Amazon" has no exact match, so it returns the Amazon entities that start with it.
+- **Honest wording.** No match means no filings in this quarter, not "does not sponsor".
+- **Loaded once.** The bundled file is loaded into its own table on first startup; Flyway creates the table.
 
 ## Design choices
 
@@ -59,10 +76,10 @@ npm test                             # front-end tests
 
 - [x] REST API for job applications, with validation and error handling
 - [x] PostgreSQL + Flyway, Docker Compose for local development
-- [x] Back-end integration tests (8 passing)
+- [x] Back-end tests (25 passing)
 - [x] React front end: add applications, filter by status, change status, delete; field-level error messages
-- [x] Front-end tests (6 passing)
-- [ ] H-1B sponsor lookup
+- [x] Front-end tests (8 passing)
+- [x] H-1B sponsor lookup: badge on every application, live hint while typing a company
 - [ ] User accounts (login)
 - [ ] CI and cloud deployment
 

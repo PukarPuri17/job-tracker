@@ -1,5 +1,33 @@
-import { useState, type FormEvent } from 'react'
-import { ApiError, STATUSES, STATUS_LABELS, type ApplicationInput } from './api'
+import { useEffect, useState, type FormEvent } from 'react'
+import { api, ApiError, STATUSES, STATUS_LABELS, type ApplicationInput, type SponsorLookup } from './api'
+
+/** Waits until typing pauses, then asks the API whether the company sponsors H-1B. */
+function useSponsorHint(company: string) {
+  const [hint, setHint] = useState<SponsorLookup | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    const timer = setTimeout(() => {
+      if (company.trim().length < 2) {
+        setHint(null)
+        return
+      }
+      api.lookupSponsor(company)
+        .then(result => { if (!cancelled) setHint(result) })
+        .catch(() => { if (!cancelled) setHint(null) })
+    }, 450)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [company])
+  return hint
+}
+
+function hintText(hint: SponsorLookup): string {
+  const top = hint.matches[0]
+  if (hint.matchType === 'NONE' || !top) return `No H-1B filings found for this name (${hint.dataPeriod})`
+  const summary = `H-1B · ${top.totalFilings} filings, ${top.entryTechFilings} entry-level tech (${hint.dataPeriod})`
+  return hint.matchType === 'SIMILAR'
+    ? `Closest match ${top.employerName}: sponsors ${summary}`
+    : `Sponsors ${summary}`
+}
 
 const EMPTY: ApplicationInput = {
   company: '', role: '', status: 'APPLIED', location: '', jobUrl: '', appliedDate: '', notes: '',
@@ -14,6 +42,7 @@ export function ApplicationForm({ onSubmit }: Props) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
+  const sponsorHint = useSponsorHint(form.company)
 
   const set = (field: keyof ApplicationInput) => (value: string) => {
     setForm({ ...form, [field]: value })
@@ -51,8 +80,14 @@ export function ApplicationForm({ onSubmit }: Props) {
     <form className="card form" onSubmit={handleSubmit} noValidate aria-label="Add application">
       <h2>Add an application</h2>
       <div className="grid">
-        {field('company', 'Company *',
-          <input value={form.company} onChange={e => set('company')(e.target.value)} placeholder="Best Buy" />)}
+        {field('company', 'Company *', <>
+          <input value={form.company} onChange={e => set('company')(e.target.value)} placeholder="Best Buy" />
+          {sponsorHint && form.company.trim().length >= 2 && (
+            <small className={`hint ${sponsorHint.matchType === 'NONE' ? 'hint-none' : 'hint-yes'}`} aria-live="polite">
+              {hintText(sponsorHint)}
+            </small>
+          )}
+        </>)}
         {field('role', 'Role *',
           <input value={form.role} onChange={e => set('role')(e.target.value)} placeholder="Software Engineer I" />)}
         {field('status', 'Status',

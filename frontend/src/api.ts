@@ -10,7 +10,27 @@ export const STATUS_LABELS: Record<Status, string> = {
   WITHDRAWN: 'Withdrawn',
 }
 
+export type MatchType = 'EXACT' | 'SIMILAR' | 'NONE'
+
+/** H-1B sponsorship summary for a company (U.S. Department of Labor data). */
+export interface SponsorInfo {
+  matchType: MatchType
+  employerName: string | null
+  totalFilings: number | null
+  entryTechFilings: number | null
+  medianEntryWage: number | null
+  dataPeriod: string
+}
+
+export interface SponsorLookup {
+  query: string
+  matchType: MatchType
+  matches: { employerName: string; totalFilings: number; entryTechFilings: number; medianEntryWage: number | null }[]
+  dataPeriod: string
+}
+
 export interface Application {
+  sponsor: SponsorInfo | null
   id: number
   company: string
   role: string
@@ -80,6 +100,8 @@ export const api = {
   update: (id: number, input: ApplicationInput) =>
     request<Application>(`${BASE}/${id}`, { method: 'PUT', body: JSON.stringify(clean(input)) }),
   remove: (id: number) => request<void>(`${BASE}/${id}`, { method: 'DELETE' }),
+  lookupSponsor: (company: string) =>
+    request<SponsorLookup>(`/api/sponsors/lookup?company=${encodeURIComponent(company)}`),
 }
 
 /** Turns a saved application back into form input, e.g. to change only its status. */
