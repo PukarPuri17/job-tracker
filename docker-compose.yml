@@ -1,0 +1,20 @@
+# Local development database. Start with: docker compose up -d
+services:
+  db:
+    image: postgres:17
+    container_name: jobtracker-db
+    environment:
+      POSTGRES_DB: jobtracker
+      POSTGRES_USER: jobtracker
+      POSTGRES_PASSWORD: jobtracker   # local development only
+    ports:
+      - "5432:5432"
+    volumes:
+      - jobtracker-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobtracker -d jobtracker"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  jobtracker-data:
