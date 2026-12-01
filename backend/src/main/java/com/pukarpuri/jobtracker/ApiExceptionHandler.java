@@ -1,6 +1,8 @@
 package com.pukarpuri.jobtracker;
 
 import com.pukarpuri.jobtracker.application.ApplicationNotFoundException;
+import com.pukarpuri.jobtracker.auth.EmailAlreadyRegisteredException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -22,6 +24,19 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ApplicationNotFoundException.class)
     ProblemDetail handleNotFound(ApplicationNotFoundException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler(EmailAlreadyRegisteredException.class)
+    ProblemDetail handleDuplicateEmail(EmailAlreadyRegisteredException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setProperty("errors", Map.of("email", ex.getMessage()));
+        return problem;
+    }
+
+    /** Same message for unknown email and wrong password, so the API does not reveal which accounts exist. */
+    @ExceptionHandler(AuthenticationException.class)
+    ProblemDetail handleBadLogin(AuthenticationException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Email or password is incorrect");
     }
 
     /** Adds a field -> message map so a front end can show each error next to its input. */

@@ -9,7 +9,7 @@ using data from my [H-1B sponsor data pipeline](https://github.com/PukarPuri17/h
 
 | Layer | Tools |
 |---|---|
-| Back end | Java 21, Spring Boot 4, Spring Data JPA, Bean Validation |
+| Back end | Java 21, Spring Boot 4, Spring Security, Spring Data JPA, Bean Validation |
 | Database | PostgreSQL 17, Flyway migrations |
 | Front end | React 19, TypeScript, Vite |
 | Tests | JUnit 5 + Spring MockMvc (API), Vitest + Testing Library (UI) |
@@ -17,8 +17,14 @@ using data from my [H-1B sponsor data pipeline](https://github.com/PukarPuri17/h
 
 ## API
 
+All `/api/applications` and `/api/sponsors` endpoints require sign-in, and each user only ever sees their own applications.
+
 | Method | Path | What it does |
 |---|---|---|
+| POST | `/api/auth/register` | Create an account and sign in (201) |
+| POST | `/api/auth/login` | Sign in (401 with the same message for unknown email or wrong password) |
+| POST | `/api/auth/logout` | Sign out (204) |
+| GET | `/api/auth/me` | Current user, or `authenticated: false` |
 | GET | `/api/applications?status=APPLIED` | List applications, newest first, optional status filter |
 | GET | `/api/applications/{id}` | Get one application |
 | POST | `/api/applications` | Create (201 + `Location` header) |
@@ -49,6 +55,15 @@ and exported with [`scripts/export_sponsors.py`](scripts/export_sponsors.py) (21
 - **Honest wording.** No match means no filings in this quarter, not "does not sponsor".
 - **Loaded once.** The bundled file is loaded into its own table on first startup; Flyway creates the table.
 
+## Security
+
+- **Session cookie, not a token in browser storage.** The session id lives in an HttpOnly cookie that page scripts cannot read, so an XSS bug cannot steal it.
+- **CSRF protection.** Every POST, PUT and DELETE must echo the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header (Spring Security's SPA mode); requests without it get 403.
+- **BCrypt password hashes.** Passwords are never stored. Length is limited to 72 characters because BCrypt ignores anything longer.
+- **New session id at sign-in** to prevent session fixation.
+- **No account enumeration.** Wrong password and unknown email give the same 401 message.
+- **Ownership on every query.** Repository methods all take the owner's id; another user's application returns 404, the same as one that does not exist.
+
 ## Design choices
 
 - **One origin in development.** Vite proxies `/api` to Spring Boot, so the browser never makes cross-origin calls and no CORS configuration is needed.
@@ -76,11 +91,11 @@ npm test                             # front-end tests
 
 - [x] REST API for job applications, with validation and error handling
 - [x] PostgreSQL + Flyway, Docker Compose for local development
-- [x] Back-end tests (25 passing)
+- [x] Back-end tests (33 passing)
 - [x] React front end: add applications, filter by status, change status, delete; field-level error messages
-- [x] Front-end tests (8 passing)
+- [x] Front-end tests (15 passing)
 - [x] H-1B sponsor lookup: badge on every application, live hint while typing a company
-- [ ] User accounts (login)
+- [x] User accounts: sign up, sign in, sign out; each user sees only their own applications
 - [ ] CI and cloud deployment
 
 ## Author

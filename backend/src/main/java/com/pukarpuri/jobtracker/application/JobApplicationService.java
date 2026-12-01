@@ -22,27 +22,27 @@ public class JobApplicationService {
         this.sponsors = sponsors;
     }
 
-    public List<ApplicationResponse> list(ApplicationStatus status) {
+    public List<ApplicationResponse> list(Long userId, ApplicationStatus status) {
         List<JobApplication> found = status == null
-                ? repository.findAll(NEWEST_FIRST)
-                : repository.findByStatus(status, NEWEST_FIRST);
+                ? repository.findByUserId(userId, NEWEST_FIRST)
+                : repository.findByUserIdAndStatus(userId, status, NEWEST_FIRST);
         return found.stream().map(this::toResponse).toList();
     }
 
-    public ApplicationResponse get(Long id) {
-        return toResponse(find(id));
+    public ApplicationResponse get(Long userId, Long id) {
+        return toResponse(find(userId, id));
     }
 
     @Transactional
-    public ApplicationResponse create(ApplicationRequest request) {
-        JobApplication application = new JobApplication(request.company(), request.role(), request.status());
+    public ApplicationResponse create(Long userId, ApplicationRequest request) {
+        JobApplication application = new JobApplication(userId, request.company(), request.role(), request.status());
         apply(request, application);
         return toResponse(repository.save(application));
     }
 
     @Transactional
-    public ApplicationResponse update(Long id, ApplicationRequest request) {
-        JobApplication application = find(id);
+    public ApplicationResponse update(Long userId, Long id, ApplicationRequest request) {
+        JobApplication application = find(userId, id);
         application.setCompany(request.company());
         application.setRole(request.role());
         application.setStatus(request.status());
@@ -51,8 +51,8 @@ public class JobApplicationService {
     }
 
     @Transactional
-    public void delete(Long id) {
-        repository.delete(find(id));
+    public void delete(Long userId, Long id) {
+        repository.delete(find(userId, id));
     }
 
     /** Every response carries the company's H-1B sponsorship summary. */
@@ -60,8 +60,9 @@ public class JobApplicationService {
         return ApplicationResponse.from(application, sponsors.lookup(application.getCompany()));
     }
 
-    private JobApplication find(Long id) {
-        return repository.findById(id).orElseThrow(() -> new ApplicationNotFoundException(id));
+    /** Someone else's application gives the same 404 as a missing one, so ids of other users' data are not revealed. */
+    private JobApplication find(Long userId, Long id) {
+        return repository.findByIdAndUserId(id, userId).orElseThrow(() -> new ApplicationNotFoundException(id));
     }
 
     private static void apply(ApplicationRequest request, JobApplication application) {

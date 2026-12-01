@@ -22,6 +22,10 @@ public class JobApplication {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** Owner. Every query filters on this, so users only ever see their own applications. */
+    @Column(name = "user_id", nullable = false, updatable = false)
+    private Long userId;
+
     @Column(nullable = false, length = 200)
     private String company;
 
@@ -54,7 +58,8 @@ public class JobApplication {
         // for JPA
     }
 
-    public JobApplication(String company, String role, ApplicationStatus status) {
+    public JobApplication(Long userId, String company, String role, ApplicationStatus status) {
+        this.userId = userId;
         this.company = company;
         this.role = role;
         this.status = status;
@@ -72,6 +77,7 @@ public class JobApplication {
     }
 
     public Long getId() { return id; }
+    public Long getUserId() { return userId; }
     public String getCompany() { return company; }
     public void setCompany(String company) { this.company = company; }
     public String getRole() { return role; }

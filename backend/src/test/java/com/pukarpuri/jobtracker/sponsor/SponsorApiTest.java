@@ -1,13 +1,14 @@
 package com.pukarpuri.jobtracker.sponsor;
 
 import com.pukarpuri.jobtracker.application.JobApplicationRepository;
+import com.pukarpuri.jobtracker.TestUsers;
+import com.pukarpuri.jobtracker.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,13 +26,15 @@ class SponsorApiTest {
     @Autowired WebApplicationContext context;
     @Autowired SponsorRepository sponsors;
     @Autowired JobApplicationRepository applications;
+    @Autowired UserRepository users;
 
     MockMvc mvc;
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.webAppContextSetup(context).build();
         applications.deleteAll();
+        users.deleteAll();
+        mvc = TestUsers.mvcAs(context, TestUsers.create(users, "pukar@example.com"));
     }
 
     @Test

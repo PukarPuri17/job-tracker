@@ -67,11 +67,29 @@ export class ApiError extends Error {
 
 const BASE = '/api/applications'
 
+/** Spring Security puts the CSRF token in a readable XSRF-TOKEN cookie; it must be echoed in a header. */
+function csrfToken(): string | undefined {
+  const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/)
+  return match ? decodeURIComponent(match[1]) : undefined
+}
+
+/** Called when the server says the session has ended, so the app can show the sign-in screen. */
+let onUnauthorized: () => void = () => {}
+export function setUnauthorizedHandler(handler: () => void) {
+  onUnauthorized = handler
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
-  })
+  const headers: Record<string, string> = {}
+  if (init?.body) headers['Content-Type'] = 'application/json'
+  const method = init?.method ?? 'GET'
+  const token = csrfToken()
+  if (method !== 'GET' && token) headers['X-XSRF-TOKEN'] = token
+
+  const response = await fetch(url, { ...init, headers, credentials: 'same-origin' })
+  if (response.status === 401 && !url.startsWith('/api/auth/')) {
+    onUnauthorized()
+  }
   if (!response.ok) {
     const problem = await response.json().catch(() => ({}))
     throw new ApiError(response.status, problem.detail ?? `Request failed (${response.status})`, problem.errors)
@@ -102,6 +120,22 @@ export const api = {
   remove: (id: number) => request<void>(`${BASE}/${id}`, { method: 'DELETE' }),
   lookupSponsor: (company: string) =>
     request<SponsorLookup>(`/api/sponsors/lookup?company=${encodeURIComponent(company)}`),
+}
+
+export interface User {
+  id: number
+  email: string
+  displayName: string
+}
+
+export const auth = {
+  /** Also makes the server set the CSRF cookie that later sign-in requests need. */
+  me: () => request<{ authenticated: boolean; user: User | null }>('/api/auth/me'),
+  login: (email: string, password: string) =>
+    request<User>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  register: (email: string, password: string, displayName: string) =>
+    request<User>('/api/auth/register', { method: 'POST', body: JSON.stringify({ email, password, displayName }) }),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
 }
 
 /** Turns a saved application back into form input, e.g. to change only its status. */

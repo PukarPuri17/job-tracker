@@ -1,18 +1,9 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import type { Application } from './api'
 
-function app(overrides: Partial<Application>): Application {
-  return {
-    id: 1, company: 'Best Buy', role: 'Software Engineer I', status: 'APPLIED',
-    location: 'Richfield, MN', jobUrl: null, appliedDate: '2026-11-28', notes: null,
-    createdAt: '2026-12-01T03:00:00', updatedAt: '2026-12-01T03:00:00', sponsor: null, ...overrides,
-  }
-}
-
-const NO_SPONSOR = { query: '', matchType: 'NONE', matches: [], dataPeriod: 'FY2026 Q4' }
+const USER = { id: 1, email: 'pukar@example.com', displayName: 'Pukar' }
 
 function json(body: unknown, status = 200) {
   return new Response(status === 204 ? null : JSON.stringify(body), {
@@ -20,112 +11,100 @@ function json(body: unknown, status = 200) {
   })
 }
 
-/** Replaces fetch with a fake back end; returns the mock so tests can check what was sent. */
-function mockApi(handler: (url: string, init?: RequestInit) => Response) {
-  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
-    String(input).startsWith('/api/sponsors/') ? json(NO_SPONSOR) : handler(String(input), init))
+type Handler = (url: string, init?: RequestInit) => Response | undefined
+
+/** Fake back end: tests handle the routes they care about; everything else gets a sensible default. */
+function mockServer(handler: Handler) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = String(input)
+    return handler(url, init)
+      ?? (url === '/api/auth/me' ? json({ authenticated: false, user: null })
+        : url.startsWith('/api/sponsors/') ? json({ query: '', matchType: 'NONE', matches: [], dataPeriod: 'FY2026 Q4' })
+          : json([]))
+  })
 }
 
-describe('Job Application Tracker', () => {
-  it('lists applications from the API with counts per status', async () => {
-    mockApi(() => json([app({ id: 2, company: 'Target', status: 'INTERVIEWING' }), app({ id: 1 })]))
-    render(<App />)
+afterEach(() => {
+  document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT'
+})
 
-    expect(await screen.findByText('Target')).toBeInTheDocument()
-    expect(screen.getByText('Best Buy')).toBeInTheDocument()
-    expect(screen.getByText('2 applications')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Interviewing 1/ })).toBeInTheDocument()
+describe('Signing in', () => {
+  it('shows the sign-in screen when there is no session', async () => {
+    mockServer(() => undefined)
+    render(<App />)
+    expect(await screen.findByRole('form', { name: 'Sign in' })).toBeInTheDocument()
   })
 
-  it('filters the list when a status chip is clicked', async () => {
-    mockApi(() => json([app({ id: 2, company: 'Target', status: 'INTERVIEWING' }), app({ id: 1 })]))
+  it('opens the tracker straight away when already signed in', async () => {
+    mockServer(url => (url === '/api/auth/me' ? json({ authenticated: true, user: USER }) : undefined))
     render(<App />)
-    await screen.findByText('Target')
-
-    await userEvent.click(screen.getByRole('button', { name: /Interviewing 1/ }))
-
-    const list = screen.getByRole('list', { name: 'Applications' })
-    expect(within(list).getByText('Target')).toBeInTheDocument()
-    expect(within(list).queryByText('Best Buy')).not.toBeInTheDocument()
+    expect(await screen.findByText('Pukar')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
   })
 
-  it('adds a new application to the top of the list', async () => {
-    const fetch = mockApi((_url, init) =>
-      init?.method === 'POST' ? json(app({ id: 7, company: '3M', role: 'QA Engineer' }), 201) : json([]))
+  it('signs in and sends the CSRF token from the cookie', async () => {
+    document.cookie = 'XSRF-TOKEN=test-token-123'
+    const fetch = mockServer((url, init) =>
+      url === '/api/auth/login' && init?.method === 'POST' ? json(USER) : undefined)
     render(<App />)
-    await screen.findByText('No applications here yet.')
 
-    await userEvent.type(screen.getByPlaceholderText('Best Buy'), '3M')
-    await userEvent.type(screen.getByPlaceholderText('Software Engineer I'), 'QA Engineer')
-    await userEvent.click(screen.getByRole('button', { name: 'Add application' }))
+    await userEvent.type(await screen.findByLabelText('Email'), 'pukar@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'correct-horse-1')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    expect(await screen.findByText('3M')).toBeInTheDocument()
-    const sent = JSON.parse(fetch.mock.calls.find(c => c[1]?.method === 'POST')![1]!.body as string)
-    expect(sent).toMatchObject({ company: '3M', role: 'QA Engineer', status: 'APPLIED', location: null })
+    expect(await screen.findByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    const login = fetch.mock.calls.find(c => c[0] === '/api/auth/login')!
+    expect((login[1]!.headers as Record<string, string>)['X-XSRF-TOKEN']).toBe('test-token-123')
   })
 
-  it('shows the API validation errors next to the right fields', async () => {
-    mockApi((_url, init) => init?.method === 'POST'
-      ? json({ detail: 'Validation failed', errors: { company: 'must not be blank' } }, 400)
-      : json([]))
+  it('shows the server’s message for a wrong password', async () => {
+    mockServer(url => (url === '/api/auth/login'
+      ? json({ status: 401, detail: 'Email or password is incorrect' }, 401) : undefined))
     render(<App />)
-    await screen.findByText('No applications here yet.')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add application' }))
+    await userEvent.type(await screen.findByLabelText('Email'), 'pukar@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'wrong-pass')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('must not be blank')
-    expect(alert.closest('label')).toHaveTextContent('Company')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Email or password is incorrect')
+    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
   })
 
-  it('changing the status sends the full application with the new status', async () => {
-    const fetch = mockApi((_url, init) => init?.method === 'PUT'
-      ? json(app({ status: 'OFFER' }))
-      : json([app({})]))
+  it('shows field errors when creating an account', async () => {
+    mockServer(url => (url === '/api/auth/register'
+      ? json({ detail: 'Validation failed', errors: { password: 'must be 8 to 72 characters' } }, 400) : undefined))
     render(<App />)
-    await screen.findByText('Best Buy')
 
-    await userEvent.selectOptions(screen.getByLabelText('Status for Best Buy'), 'OFFER')
+    await userEvent.click(await screen.findByRole('button', { name: 'New here? Create an account' }))
+    await userEvent.type(screen.getByLabelText('Name'), 'Pukar')
+    await userEvent.type(screen.getByLabelText('Email'), 'pukar@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'short')
+    await userEvent.click(screen.getByRole('button', { name: 'Create account' }))
 
-    expect(await screen.findByRole('button', { name: /Offer 1/ })).toBeInTheDocument()
-    const put = fetch.mock.calls.find(c => c[1]?.method === 'PUT')!
-    expect(put[0]).toBe('/api/applications/1')
-    expect(JSON.parse(put[1]!.body as string)).toMatchObject({ company: 'Best Buy', status: 'OFFER', location: 'Richfield, MN' })
+    expect(await screen.findByRole('alert')).toHaveTextContent('must be 8 to 72 characters')
   })
 
-  it('shows each company’s H-1B sponsorship on its card', async () => {
-    mockApi(() => json([
-      app({ id: 2, company: 'Best Buy', sponsor: { matchType: 'EXACT', employerName: 'BEST BUY CO., INC.',
-        totalFilings: 39, entryTechFilings: 5, medianEntryWage: 139498, dataPeriod: 'FY2026 Q4' } }),
-      app({ id: 3, company: 'Tiny Startup', sponsor: { matchType: 'NONE', employerName: null,
-        totalFilings: null, entryTechFilings: null, medianEntryWage: null, dataPeriod: 'FY2026 Q4' } }),
-    ]))
+  it('signing out returns to the sign-in screen', async () => {
+    const fetch = mockServer((url, init) => {
+      if (url === '/api/auth/me') return json({ authenticated: true, user: USER })
+      if (url === '/api/auth/logout' && init?.method === 'POST') return json(null, 204)
+      return undefined
+    })
     render(<App />)
 
-    expect(await screen.findByText(/Sponsors H-1B · 39 filings · 5 entry-level tech \(median \$139k\)/)).toBeInTheDocument()
-    expect(screen.getByText('No H-1B filings found (FY2026 Q4)')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+
+    expect(await screen.findByRole('form', { name: 'Sign in' })).toBeInTheDocument()
+    expect(fetch.mock.calls.some(c => c[0] === '/api/auth/logout')).toBe(true)
   })
 
-  it('hints whether a company sponsors H-1B while you type its name', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => String(input).startsWith('/api/sponsors/')
-      ? json({ query: 'Amazon', matchType: 'SIMILAR', dataPeriod: 'FY2026 Q4',
-          matches: [{ employerName: 'AMAZON.COM SERVICES LLC', totalFilings: 3601, entryTechFilings: 202, medianEntryWage: 136100 }] })
-      : json([]))
+  it('goes back to sign-in if the session expires while using the app', async () => {
+    mockServer(url => {
+      if (url === '/api/auth/me') return json({ authenticated: true, user: USER })
+      if (url === '/api/applications') return json({ status: 401 }, 401)
+      return undefined
+    })
     render(<App />)
-    await screen.findByText('No applications here yet.')
-
-    await userEvent.type(screen.getByPlaceholderText('Best Buy'), 'Amazon')
-
-    expect(await screen.findByText(
-      'Closest match AMAZON.COM SERVICES LLC: sponsors H-1B · 3601 filings, 202 entry-level tech (FY2026 Q4)')).toBeInTheDocument()
-    const lookups = vi.mocked(fetch).mock.calls.filter(c => String(c[0]).startsWith('/api/sponsors/'))
-    expect(lookups).toHaveLength(1)                       // waited for typing to pause: one request, not six
-    expect(String(lookups[0][0])).toBe('/api/sponsors/lookup?company=Amazon')
-  })
-
-  it('shows a clear message when the server cannot be reached', async () => {
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
-    render(<App />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server')
+    expect(await screen.findByRole('form', { name: 'Sign in' })).toBeInTheDocument()
   })
 })

@@ -1,80 +1,43 @@
 import { useEffect, useState } from 'react'
-import { api, STATUSES, STATUS_LABELS, toInput, type Application, type ApplicationInput, type Status } from './api'
-import { ApplicationForm } from './ApplicationForm'
-import { ApplicationList } from './ApplicationList'
+import { auth, setUnauthorizedHandler, type User } from './api'
+import { AuthScreen } from './AuthScreen'
+import { Tracker } from './Tracker'
 
+type Session = { state: 'checking' } | { state: 'signed-out' } | { state: 'signed-in'; user: User }
+
+/** Checks the session once, then shows either the sign-in screen or the tracker. */
 export default function App() {
-  const [applications, setApplications] = useState<Application[]>([])
-  const [filter, setFilter] = useState<Status | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [session, setSession] = useState<Session>({ state: 'checking' })
+  const [serverDown, setServerDown] = useState(false)
 
   useEffect(() => {
-    let cancelled = false   // ignore a late response if the component has unmounted
-    api.list()
-      .then(data => { if (!cancelled) setApplications(data) })
-      .catch(() => { if (!cancelled) setError('Could not reach the server. Is the back end running?') })
-      .finally(() => { if (!cancelled) setLoading(false) })
+    let cancelled = false
+    // If the session expires while using the app, go back to the sign-in screen.
+    setUnauthorizedHandler(() => setSession({ state: 'signed-out' }))
+    auth.me()
+      .then(me => { if (!cancelled) setSession(me.authenticated && me.user ? { state: 'signed-in', user: me.user } : { state: 'signed-out' }) })
+      .catch(() => { if (!cancelled) { setServerDown(true); setSession({ state: 'signed-out' }) } })
     return () => { cancelled = true }
   }, [])
 
-  async function handleCreate(input: ApplicationInput) {
-    const created = await api.create(input)
-    setApplications(prev => [created, ...prev])
-  }
-
-  async function handleStatusChange(app: Application, status: Status) {
+  async function handleLogout() {
     try {
-      const updated = await api.update(app.id, { ...toInput(app), status })
-      setApplications(prev => prev.map(a => (a.id === updated.id ? updated : a)))
-    } catch {
-      setError(`Could not update ${app.company}.`)
+      await auth.logout()
+    } finally {
+      setSession({ state: 'signed-out' })
     }
   }
 
-  async function handleDelete(app: Application) {
-    if (!window.confirm(`Delete ${app.company} (${app.role})?`)) return
-    try {
-      await api.remove(app.id)
-      setApplications(prev => prev.filter(a => a.id !== app.id))
-    } catch {
-      setError(`Could not delete ${app.company}.`)
-    }
+  if (session.state === 'checking') {
+    return <main className="auth-page"><p className="empty">Loading…</p></main>
   }
-
-  const counts = STATUSES.map(s => ({ status: s, count: applications.filter(a => a.status === s).length }))
-  const shown = filter ? applications.filter(a => a.status === filter) : applications
-
-  return (
-    <main className="container">
-      <header className="header">
-        <h1>Job Application Tracker</h1>
-        <p className="subtitle">
-          {loading ? 'Loading…' : `${applications.length} ${applications.length === 1 ? 'application' : 'applications'}`}
-        </p>
-      </header>
-
-      <nav className="filters" aria-label="Filter by status">
-        <button type="button" className={filter === null ? 'chip active' : 'chip'} onClick={() => setFilter(null)}>
-          All <span>{applications.length}</span>
-        </button>
-        {counts.map(({ status, count }) => (
-          <button key={status} type="button" className={filter === status ? 'chip active' : 'chip'}
-            onClick={() => setFilter(status)}>
-            {STATUS_LABELS[status]} <span>{count}</span>
-          </button>
-        ))}
-      </nav>
-
-      {error && <p className="error banner" role="alert">{error}</p>}
-
-      <div className="layout">
-        <ApplicationForm onSubmit={handleCreate} />
-        <section aria-label="Your applications">
-          {loading ? <p className="empty">Loading…</p>
-            : <ApplicationList applications={shown} onStatusChange={handleStatusChange} onDelete={handleDelete} />}
-        </section>
-      </div>
-    </main>
-  )
+  if (session.state === 'signed-out') {
+    return (
+      <>
+        {serverDown && <p className="error banner center" role="alert">Could not reach the server. Is the back end running?</p>}
+        <AuthScreen onSignedIn={user => { setServerDown(false); setSession({ state: 'signed-in', user }) }} />
+      </>
+    )
+  }
+  return <Tracker user={session.user} onLogout={handleLogout} />
 }

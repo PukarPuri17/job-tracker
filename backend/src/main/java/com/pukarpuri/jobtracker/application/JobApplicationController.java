@@ -1,8 +1,10 @@
 package com.pukarpuri.jobtracker.application;
 
+import com.pukarpuri.jobtracker.user.AppUserPrincipal;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,31 +31,34 @@ public class JobApplicationController {
     }
 
     @GetMapping
-    public List<ApplicationResponse> list(@RequestParam(required = false) ApplicationStatus status) {
-        return service.list(status);
+    public List<ApplicationResponse> list(@AuthenticationPrincipal AppUserPrincipal user,
+            @RequestParam(required = false) ApplicationStatus status) {
+        return service.list(user.id(), status);
     }
 
     @GetMapping("/{id}")
-    public ApplicationResponse get(@PathVariable Long id) {
-        return service.get(id);
+    public ApplicationResponse get(@AuthenticationPrincipal AppUserPrincipal user, @PathVariable Long id) {
+        return service.get(user.id(), id);
     }
 
     @PostMapping
-    public ResponseEntity<ApplicationResponse> create(@Valid @RequestBody ApplicationRequest request) {
-        ApplicationResponse created = service.create(request);
+    public ResponseEntity<ApplicationResponse> create(@AuthenticationPrincipal AppUserPrincipal user,
+            @Valid @RequestBody ApplicationRequest request) {
+        ApplicationResponse created = service.create(user.id(), request);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}").buildAndExpand(created.id()).toUri();
         return ResponseEntity.created(location).body(created);
     }
 
     @PutMapping("/{id}")
-    public ApplicationResponse update(@PathVariable Long id, @Valid @RequestBody ApplicationRequest request) {
-        return service.update(id, request);
+    public ApplicationResponse update(@AuthenticationPrincipal AppUserPrincipal user, @PathVariable Long id,
+            @Valid @RequestBody ApplicationRequest request) {
+        return service.update(user.id(), id, request);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id) {
-        service.delete(id);
+    public void delete(@AuthenticationPrincipal AppUserPrincipal user, @PathVariable Long id) {
+        service.delete(user.id(), id);
     }
 }
