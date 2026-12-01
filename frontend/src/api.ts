@@ -1,0 +1,96 @@
+export const STATUSES = ['SAVED', 'APPLIED', 'INTERVIEWING', 'OFFER', 'REJECTED', 'WITHDRAWN'] as const
+export type Status = (typeof STATUSES)[number]
+
+export const STATUS_LABELS: Record<Status, string> = {
+  SAVED: 'Saved',
+  APPLIED: 'Applied',
+  INTERVIEWING: 'Interviewing',
+  OFFER: 'Offer',
+  REJECTED: 'Rejected',
+  WITHDRAWN: 'Withdrawn',
+}
+
+export interface Application {
+  id: number
+  company: string
+  role: string
+  status: Status
+  location: string | null
+  jobUrl: string | null
+  appliedDate: string | null
+  notes: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ApplicationInput {
+  company: string
+  role: string
+  status: Status
+  location?: string
+  jobUrl?: string
+  appliedDate?: string
+  notes?: string
+}
+
+/** Thrown for non-2xx responses; carries the API's per-field validation messages. */
+export class ApiError extends Error {
+  readonly status: number
+  readonly fieldErrors: Record<string, string>
+
+  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}) {
+    super(message)
+    this.status = status
+    this.fieldErrors = fieldErrors
+  }
+}
+
+const BASE = '/api/applications'
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
+  })
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({}))
+    throw new ApiError(response.status, problem.detail ?? `Request failed (${response.status})`, problem.errors)
+  }
+  return (response.status === 204 ? undefined : await response.json()) as T
+}
+
+/** Empty optional fields are sent as null rather than "". */
+function clean(input: ApplicationInput) {
+  const blankToNull = (v?: string) => (v && v.trim() ? v.trim() : null)
+  return {
+    company: input.company.trim(),
+    role: input.role.trim(),
+    status: input.status,
+    location: blankToNull(input.location),
+    jobUrl: blankToNull(input.jobUrl),
+    appliedDate: blankToNull(input.appliedDate),
+    notes: blankToNull(input.notes),
+  }
+}
+
+export const api = {
+  list: (status?: Status) => request<Application[]>(status ? `${BASE}?status=${status}` : BASE),
+  create: (input: ApplicationInput) =>
+    request<Application>(BASE, { method: 'POST', body: JSON.stringify(clean(input)) }),
+  update: (id: number, input: ApplicationInput) =>
+    request<Application>(`${BASE}/${id}`, { method: 'PUT', body: JSON.stringify(clean(input)) }),
+  remove: (id: number) => request<void>(`${BASE}/${id}`, { method: 'DELETE' }),
+}
+
+/** Turns a saved application back into form input, e.g. to change only its status. */
+export function toInput(a: Application): ApplicationInput {
+  return {
+    company: a.company,
+    role: a.role,
+    status: a.status,
+    location: a.location ?? '',
+    jobUrl: a.jobUrl ?? '',
+    appliedDate: a.appliedDate ?? '',
+    notes: a.notes ?? '',
+  }
+}

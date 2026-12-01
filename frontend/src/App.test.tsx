@@ -1,0 +1,98 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import App from './App'
+import type { Application } from './api'
+
+function app(overrides: Partial<Application>): Application {
+  return {
+    id: 1, company: 'Best Buy', role: 'Software Engineer I', status: 'APPLIED',
+    location: 'Richfield, MN', jobUrl: null, appliedDate: '2026-11-28', notes: null,
+    createdAt: '2026-12-01T03:00:00', updatedAt: '2026-12-01T03:00:00', ...overrides,
+  }
+}
+
+function json(body: unknown, status = 200) {
+  return new Response(status === 204 ? null : JSON.stringify(body), {
+    status, headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+/** Replaces fetch with a fake back end; returns the mock so tests can check what was sent. */
+function mockApi(handler: (url: string, init?: RequestInit) => Response) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => handler(String(input), init))
+}
+
+describe('Job Application Tracker', () => {
+  it('lists applications from the API with counts per status', async () => {
+    mockApi(() => json([app({ id: 2, company: 'Target', status: 'INTERVIEWING' }), app({ id: 1 })]))
+    render(<App />)
+
+    expect(await screen.findByText('Target')).toBeInTheDocument()
+    expect(screen.getByText('Best Buy')).toBeInTheDocument()
+    expect(screen.getByText('2 applications')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Interviewing 1/ })).toBeInTheDocument()
+  })
+
+  it('filters the list when a status chip is clicked', async () => {
+    mockApi(() => json([app({ id: 2, company: 'Target', status: 'INTERVIEWING' }), app({ id: 1 })]))
+    render(<App />)
+    await screen.findByText('Target')
+
+    await userEvent.click(screen.getByRole('button', { name: /Interviewing 1/ }))
+
+    const list = screen.getByRole('list', { name: 'Applications' })
+    expect(within(list).getByText('Target')).toBeInTheDocument()
+    expect(within(list).queryByText('Best Buy')).not.toBeInTheDocument()
+  })
+
+  it('adds a new application to the top of the list', async () => {
+    const fetch = mockApi((_url, init) =>
+      init?.method === 'POST' ? json(app({ id: 7, company: '3M', role: 'QA Engineer' }), 201) : json([]))
+    render(<App />)
+    await screen.findByText('No applications here yet.')
+
+    await userEvent.type(screen.getByPlaceholderText('Best Buy'), '3M')
+    await userEvent.type(screen.getByPlaceholderText('Software Engineer I'), 'QA Engineer')
+    await userEvent.click(screen.getByRole('button', { name: 'Add application' }))
+
+    expect(await screen.findByText('3M')).toBeInTheDocument()
+    const sent = JSON.parse(fetch.mock.calls.find(c => c[1]?.method === 'POST')![1]!.body as string)
+    expect(sent).toMatchObject({ company: '3M', role: 'QA Engineer', status: 'APPLIED', location: null })
+  })
+
+  it('shows the API validation errors next to the right fields', async () => {
+    mockApi((_url, init) => init?.method === 'POST'
+      ? json({ detail: 'Validation failed', errors: { company: 'must not be blank' } }, 400)
+      : json([]))
+    render(<App />)
+    await screen.findByText('No applications here yet.')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add application' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('must not be blank')
+    expect(alert.closest('label')).toHaveTextContent('Company')
+  })
+
+  it('changing the status sends the full application with the new status', async () => {
+    const fetch = mockApi((_url, init) => init?.method === 'PUT'
+      ? json(app({ status: 'OFFER' }))
+      : json([app({})]))
+    render(<App />)
+    await screen.findByText('Best Buy')
+
+    await userEvent.selectOptions(screen.getByLabelText('Status for Best Buy'), 'OFFER')
+
+    expect(await screen.findByRole('button', { name: /Offer 1/ })).toBeInTheDocument()
+    const put = fetch.mock.calls.find(c => c[1]?.method === 'PUT')!
+    expect(put[0]).toBe('/api/applications/1')
+    expect(JSON.parse(put[1]!.body as string)).toMatchObject({ company: 'Best Buy', status: 'OFFER', location: 'Richfield, MN' })
+  })
+
+  it('shows a clear message when the server cannot be reached', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    render(<App />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server')
+  })
+})

@@ -11,8 +11,8 @@ using data from my [H-1B sponsor data pipeline](https://github.com/PukarPuri17/h
 |---|---|
 | Back end | Java 21, Spring Boot 4, Spring Data JPA, Bean Validation |
 | Database | PostgreSQL 17, Flyway migrations |
-| Front end | React (in progress) |
-| Tests | JUnit 5, Spring MockMvc, H2 in PostgreSQL mode |
+| Front end | React 19, TypeScript, Vite |
+| Tests | JUnit 5 + Spring MockMvc (API), Vitest + Testing Library (UI) |
 | Dev setup | Docker Compose, Maven wrapper |
 
 ## API
@@ -34,6 +34,8 @@ Errors use RFC 9457 problem details. Validation errors include a field-to-messag
 
 ## Design choices
 
+- **One origin in development.** Vite proxies `/api` to Spring Boot, so the browser never makes cross-origin calls and no CORS configuration is needed.
+- **Errors shown where they happen.** The API returns a field-to-message map, and the form puts each message under its input.
 - **Flyway owns the schema.** Hibernate only validates that entities match it (`ddl-auto=validate`), so every schema change is a reviewed, versioned SQL file.
 - **DTOs, not entities, in the API.** `ApplicationRequest` / `ApplicationResponse` records keep the database model out of the HTTP contract.
 - **Validation at the edge.** Bean Validation rejects bad input (blank company, future applied date, non-http links, unknown status) before it reaches the service.
@@ -45,15 +47,21 @@ Errors use RFC 9457 problem details. Validation errors include a field-to-messag
 docker compose up -d                 # start PostgreSQL
 cd backend
 ./mvnw spring-boot:run               # API on http://localhost:8080
-./mvnw test                          # run the tests
+./mvnw test                          # back-end tests
+
+cd ../frontend
+npm install
+npm run dev                          # app on http://localhost:5173 (proxies /api to 8080)
+npm test                             # front-end tests
 ```
 
 ## Status
 
 - [x] REST API for job applications, with validation and error handling
 - [x] PostgreSQL + Flyway, Docker Compose for local development
-- [x] Integration tests (8 passing)
-- [ ] React front end
+- [x] Back-end integration tests (8 passing)
+- [x] React front end: add applications, filter by status, change status, delete; field-level error messages
+- [x] Front-end tests (6 passing)
 - [ ] H-1B sponsor lookup
 - [ ] User accounts (login)
 - [ ] CI and cloud deployment
