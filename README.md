@@ -4,8 +4,11 @@
 
 A full-stack web app for tracking job applications through the hiring process
 (saved → applied → interviewing → offer / rejected), built with Java Spring Boot,
-PostgreSQL and React. It will also flag whether a company sponsors H-1B visas,
+PostgreSQL and React. It also flags whether a company sponsors H-1B visas,
 using data from my [H-1B sponsor data pipeline](https://github.com/PukarPuri17/h1b-sponsor-pipeline).
+
+**Live demo: [job-tracker-vwrn.onrender.com](https://job-tracker-vwrn.onrender.com)**. Create an account to try it.
+It runs on a free instance that sleeps when idle, so the first visit can take up to a minute to wake up.
 
 ## Tech
 
@@ -100,7 +103,7 @@ npm test                             # front-end tests
 - [x] User accounts: sign up, sign in, sign out; each user sees only their own applications
 - [x] CI: GitHub Actions builds and tests the back end and front end on every push
 - [x] Docker image (single origin, non-root) verified with the full QA suite
-- [ ] Live deployment
+- [x] Live deployment on Render + Neon PostgreSQL, smoke-tested in production
 
 ## Deployment
 
@@ -109,7 +112,8 @@ Spring Boot from the same origin, so session cookies and CSRF work exactly as in
 The image runs as a non-root user and was checked by running the full
 [QA suite](https://github.com/PukarPuri17/job-tracker-qa) (73 tests) against it.
 
-- **Hosting:** Render web service from [`render.yaml`](render.yaml), deployed automatically on every push to `main`.
+- **Hosting:** Render web service defined in [`render.yaml`](render.yaml) (infrastructure as code),
+  live at [job-tracker-vwrn.onrender.com](https://job-tracker-vwrn.onrender.com).
 - **Database:** Neon serverless PostgreSQL; Flyway migrates the schema on startup.
 - **Production settings** (environment variables): `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`,
   `COOKIE_SECURE=true` (HTTPS-only session cookie), `PORT` (set by the host). HTTPS is terminated by the host;
