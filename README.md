@@ -17,7 +17,8 @@ It runs on a free instance that sleeps when idle, so the first visit can take up
 | Back end | Java 21, Spring Boot 4, Spring Security, Spring Data JPA, Bean Validation |
 | Database | PostgreSQL 17, Flyway migrations |
 | Front end | React 19, TypeScript, Vite |
-| Tests | JUnit 5 + Spring MockMvc (API), Vitest + Testing Library (UI) |
+| Tests | JUnit 5 + Spring MockMvc on real PostgreSQL 17 (embedded), Vitest + Testing Library (UI), k6 load test |
+| Ops | Micrometer + Prometheus metrics, GitHub Actions (CI, load test) |
 | Dev setup | Docker Compose, Maven wrapper |
 
 ## API
@@ -27,10 +28,11 @@ All `/api/applications` and `/api/sponsors` endpoints require sign-in, and each 
 | Method | Path | What it does |
 |---|---|---|
 | POST | `/api/auth/register` | Create an account and sign in (201) |
-| POST | `/api/auth/login` | Sign in (401 with the same message for unknown email or wrong password) |
+| POST | `/api/auth/login` | Sign in (401 with the same message for unknown email or wrong password; 429 + `Retry-After` when rate-limited) |
 | POST | `/api/auth/logout` | Sign out (204) |
 | GET | `/api/auth/me` | Current user, or `authenticated: false` |
 | GET | `/api/applications?status=APPLIED` | List applications, newest first, optional status filter |
+| GET | `/api/applications/search?q=data analyst -intern` | Full-text search (stemmed, ranked, web-search syntax) |
 | GET | `/api/applications/{id}` | Get one application |
 | POST | `/api/applications` | Create (201 + `Location` header) |
 | PUT | `/api/applications/{id}` | Update |
@@ -58,7 +60,8 @@ and exported with [`scripts/export_sponsors.py`](scripts/export_sponsors.py) (21
   pipeline's own output.
 - **Exact first, then similar.** "Amazon" has no exact match, so it returns the Amazon entities that start with it.
 - **Honest wording.** No match means no filings in this quarter, not "does not sponsor".
-- **Loaded once.** The bundled file is loaded into its own table on first startup; Flyway creates the table.
+- **Imported as a job.** The file is validated in full, applied as a diff (insert, update, delete) in one transaction,
+  skipped when its checksum is unchanged, and every run is recorded in `import_runs` (see [DESIGN.md](DESIGN.md#4-the-sponsor-data-import-job)).
 
 ## Security
 
@@ -67,7 +70,34 @@ and exported with [`scripts/export_sponsors.py`](scripts/export_sponsors.py) (21
 - **BCrypt password hashes.** Passwords are never stored. Length is limited to 72 characters because BCrypt ignores anything longer.
 - **New session id at sign-in** to prevent session fixation.
 - **No account enumeration.** Wrong password and unknown email give the same 401 message.
+- **Rate-limited sign-in.** 5 attempts per email, then 1 a minute; 30 per client IP, then 1 every 2 s. Checked before BCrypt.
 - **Ownership on every query.** Repository methods all take the owner's id; another user's application returns 404, the same as one that does not exist.
+
+## Performance
+
+The application list was slow: one sponsor lookup per application (N+1 queries), and each prefix lookup scanned all
+21,116 sponsor rows because `LIKE` could not use the index under the database collation. Batched lookups (2 queries
+per list instead of about 333), a `varchar_pattern_ops` index and an index-friendly range condition fixed it:
+
+| list of 200 applications | before | after |
+|---|---:|---:|
+| median | 267 ms | 12.7 ms |
+| p95 | 312 ms | 17 ms |
+| one prefix lookup | 1.6 ms (seq scan) | 0.15 ms (index scan) |
+
+Under concurrent load ([k6 load test](loadtest/list.js), 20 signed-in users with 60 applications each loading their
+list for 60 s, the old and new versions run one after the other on the same GitHub Actions runner with a fresh
+PostgreSQL 17 each, [workflow](.github/workflows/loadtest.yml)):
+
+| version | requests/s | median | p95 | p99 | errors |
+|---|---:|---:|---:|---:|---:|
+| before | 40 | 450 ms | 534 ms | 768 ms | 0% |
+| after | 1,410 | 11 ms | 25 ms | 43 ms | 0% |
+
+35x the throughput. Under load the old version was far slower than its single-user 267 ms: about 80 queries per
+request competed for the 5-connection database pool.
+
+How it was found and why each fix works: [DESIGN.md](DESIGN.md).
 
 ## Design choices
 
@@ -76,7 +106,8 @@ and exported with [`scripts/export_sponsors.py`](scripts/export_sponsors.py) (21
 - **Flyway owns the schema.** Hibernate only validates that entities match it (`ddl-auto=validate`), so every schema change is a reviewed, versioned SQL file.
 - **DTOs, not entities, in the API.** `ApplicationRequest` / `ApplicationResponse` records keep the database model out of the HTTP contract.
 - **Validation at the edge.** Bean Validation rejects bad input (blank company, future applied date, non-http links, unknown status) before it reaches the service.
-- **Tests need no Docker.** They run against H2 in PostgreSQL mode; the same Flyway migration runs in tests and in production.
+- **Tests on the real database.** They start PostgreSQL 17 from embedded binaries, so full-text search, indexes and the
+  query planner behave as in production, with no Docker needed.
 
 ## Run it locally
 
@@ -96,14 +127,18 @@ npm test                             # front-end tests
 
 - [x] REST API for job applications, with validation and error handling
 - [x] PostgreSQL + Flyway, Docker Compose for local development
-- [x] Back-end tests (33 passing)
+- [x] Back-end tests (46 passing, on real PostgreSQL)
 - [x] React front end: add applications, filter by status, change status, delete; field-level error messages
-- [x] Front-end tests (15 passing)
+- [x] Front-end tests (17 passing)
 - [x] H-1B sponsor lookup: badge on every application, live hint while typing a company
 - [x] User accounts: sign up, sign in, sign out; each user sees only their own applications
 - [x] CI: GitHub Actions builds and tests the back end and front end on every push
 - [x] Docker image (single origin, non-root) verified with the full QA suite
 - [x] Live deployment on Render + Neon PostgreSQL, smoke-tested in production
+- [x] Fixed N+1 queries and a full-table scan in the list (267 ms to 13 ms)
+- [x] Full-text search with a search box in the UI
+- [x] Sponsor data import job: validated, diff-applied, idempotent, recorded
+- [x] Rate-limited sign-in; Prometheus metrics; k6 load test in CI
 
 ## Deployment
 
