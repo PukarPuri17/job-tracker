@@ -8,6 +8,7 @@ import com.pukarpuri.jobtracker.user.AppUserDetailsService;
 import com.pukarpuri.jobtracker.user.AppUserPrincipal;
 import com.pukarpuri.jobtracker.user.User;
 import com.pukarpuri.jobtracker.user.UserRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -15,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -40,13 +42,18 @@ public class AuthController {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
+    private final LoginRateLimiter rateLimiter;
+    private final MeterRegistry metrics;
 
     public AuthController(UserRepository users, PasswordEncoder passwordEncoder,
-            AuthenticationManager authenticationManager, SecurityContextRepository securityContextRepository) {
+            AuthenticationManager authenticationManager, SecurityContextRepository securityContextRepository,
+            LoginRateLimiter rateLimiter, MeterRegistry metrics) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
+        this.rateLimiter = rateLimiter;
+        this.metrics = metrics;
     }
 
     @PostMapping("/register")
@@ -54,6 +61,7 @@ public class AuthController {
     @Transactional
     public UserResponse register(@Valid @RequestBody RegisterRequest body,
             HttpServletRequest request, HttpServletResponse response) {
+        rateLimiter.check(request.getRemoteAddr(), null);
         String email = AppUserDetailsService.normalizeEmail(body.email());
         if (users.existsByEmail(email)) {
             throw new EmailAlreadyRegisteredException();
@@ -66,7 +74,16 @@ public class AuthController {
     @PostMapping("/login")
     public UserResponse login(@Valid @RequestBody LoginRequest body,
             HttpServletRequest request, HttpServletResponse response) {
-        return signIn(AppUserDetailsService.normalizeEmail(body.email()), body.password(), request, response);
+        String email = AppUserDetailsService.normalizeEmail(body.email());
+        rateLimiter.check(request.getRemoteAddr(), email);   // before BCrypt, which is deliberately slow
+        try {
+            UserResponse user = signIn(email, body.password(), request, response);
+            metrics.counter("auth.attempts", "outcome", "success").increment();
+            return user;
+        } catch (AuthenticationException e) {
+            metrics.counter("auth.attempts", "outcome", "failure").increment();
+            throw e;
+        }
     }
 
     @GetMapping("/me")

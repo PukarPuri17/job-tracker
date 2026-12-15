@@ -3,6 +3,7 @@ package com.pukarpuri.jobtracker.auth;
 import com.pukarpuri.jobtracker.TestUsers;
 import com.pukarpuri.jobtracker.application.JobApplicationRepository;
 import com.pukarpuri.jobtracker.user.UserRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,12 +21,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Real sign-up / sign-in flows through the full Spring Security filter chain, using session cookies. */
 @SpringBootTest
 class AuthApiTest {
+
+    @Autowired LoginRateLimiter rateLimiter;
+    @Autowired MeterRegistry meters;
 
     @Autowired WebApplicationContext context;
     @Autowired UserRepository users;
@@ -35,6 +40,7 @@ class AuthApiTest {
 
     @BeforeEach
     void setUp() {
+        rateLimiter.clear();
         applications.deleteAll();
         users.deleteAll();
         mvc = TestUsers.anonymousMvc(context);
@@ -163,5 +169,32 @@ class AuthApiTest {
         mvc.perform(get("/api/applications/" + id).session(alice))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.company").value("Best Buy"));
+    }
+
+    @Test
+    void repeatedSignInAttemptsForOneEmailAreRateLimited() throws Exception {
+        register("pukar@example.com", "correct-horse-1");
+        double failuresBefore = meters.counter("auth.attempts", "outcome", "failure").count();
+        String wrong = """
+                {"email": "pukar@example.com", "password": "wrong-password-1"}""";
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(wrong))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(wrong))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "60"))
+                .andExpect(jsonPath("$.detail").value("Too many attempts. Try again in 60 seconds."));
+        // even the right password is refused while limited, or the limit would not slow down guessing
+        mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
+                {"email": "pukar@example.com", "password": "correct-horse-1"}"""))
+                .andExpect(status().isTooManyRequests());
+        // another account is not affected
+        mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
+                {"email": "someone@example.com", "password": "whatever-123"}"""))
+                .andExpect(status().isUnauthorized());
+
+        assertThat(meters.counter("auth.attempts", "outcome", "failure").count() - failuresBefore).isEqualTo(6);
+        assertThat(meters.counter("auth.attempts", "outcome", "rate_limited").count()).isGreaterThanOrEqualTo(2);
     }
 }
