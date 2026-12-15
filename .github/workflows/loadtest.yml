@@ -1,0 +1,61 @@
+name: Load test
+# The same k6 load against the version before the performance work (be7460f) and the current one,
+# one after the other on the same runner, each with a fresh PostgreSQL 17 database.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['backend/**', 'loadtest/**', '.github/workflows/loadtest.yml']
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: jobtracker, POSTGRES_PASSWORD: jobtracker, POSTGRES_DB: postgres }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U jobtracker" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - name: Build both versions
+        run: |
+          git worktree add ../before be7460f
+          (cd ../before/backend && ./mvnw -B -q package -DskipTests && cp target/*.jar /tmp/before.jar)
+          (cd backend && ./mvnw -B -q package -DskipTests && cp target/*.jar /tmp/after.jar)
+      - name: Run k6 against each version
+        env: { PGPASSWORD: jobtracker }
+        run: |
+          for v in before after; do
+            psql -h localhost -U jobtracker -d postgres -c "CREATE DATABASE jt_$v"
+            DATABASE_URL=jdbc:postgresql://localhost:5432/jt_$v DATABASE_USER=jobtracker DATABASE_PASSWORD=jobtracker \
+              ACTUATOR_ENDPOINTS=health,prometheus java -jar /tmp/$v.jar > /tmp/$v.log 2>&1 &
+            echo $! > /tmp/$v.pid
+            for i in $(seq 90); do curl -sf localhost:8080/actuator/health >/dev/null && break; sleep 1; done
+            docker run --rm --network host -v "$PWD/loadtest:/s" grafana/k6:0.57.0 run -e BASE=http://localhost:8080 \
+              --summary-export=/s/$v.json /s/list.js
+            curl -s localhost:8080/actuator/prometheus | grep -E '^auth_attempts|^http_server_requests_seconds_count.*applications' > loadtest/$v-metrics.txt || true
+            kill $(cat /tmp/$v.pid); sleep 3
+          done
+      - name: Summary
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json
+          rows = []
+          for v in ("before", "after"):
+              m = json.load(open(f"loadtest/{v}.json"))["metrics"]
+              d = m["http_req_duration{name:list}"]
+              rows.append((v, m["iterations"]["rate"], d["med"], d["p(95)"], d["p(99)"], m["http_req_failed{name:list}"]["value"]))
+          print("### GET /api/applications, 20 users x 60 applications, 60 s\n")
+          print("| version | requests/s | median ms | p95 ms | p99 ms | errors |\n|---|---:|---:|---:|---:|---:|")
+          for v, rps, med, p95, p99, err in rows:
+              print(f"| {v} | {rps:,.0f} | {med:.1f} | {p95:.1f} | {p99:.1f} | {err:.2%} |")
+          print("\nMetrics scraped from /actuator/prometheus (after):\n```")
+          print(open("loadtest/after-metrics.txt").read())
+          print("```")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: loadtest, path: 'loadtest/*.json' }
