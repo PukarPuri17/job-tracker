@@ -138,4 +138,20 @@ class JobApplicationApiTest {
                         .content(body("Best Buy", "Engineer", "HIRED")))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void listMatchesEachCompanyToItsOwnSponsorResult() throws Exception {   // the list batches all lookups
+        create("meta platforms, inc.", "Engineer", "APPLIED");
+        create("Amazon", "Engineer", "APPLIED");
+        create("Zzyzx Imaginary Widgets", "Engineer", "APPLIED");
+        mvc.perform(get("/api/applications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.company == 'meta platforms, inc.')].sponsor.matchType").value("EXACT"))
+                .andExpect(jsonPath("$[?(@.company == 'meta platforms, inc.')].sponsor.employerName")
+                        .value("Meta Platforms, Inc"))
+                .andExpect(jsonPath("$[?(@.company == 'Amazon')].sponsor.matchType").value("SIMILAR"))
+                .andExpect(jsonPath("$[?(@.company == 'Amazon')].sponsor.employerName")
+                        .value("AMAZON.COM SERVICES LLC"))
+                .andExpect(jsonPath("$[?(@.company == 'Zzyzx Imaginary Widgets')].sponsor.matchType").value("NONE"));
+    }
 }

@@ -4,8 +4,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
+import java.sql.ResultSet;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 
 /** Read-only reference data, so plain JDBC is simpler than a JPA entity here. */
 @Repository
@@ -25,17 +29,47 @@ public class SponsorRepository {
         this.jdbc = jdbc;
     }
 
-    public Optional<Sponsor> findByKey(String key) {
-        return jdbc.query("SELECT * FROM h1b_sponsors WHERE employer_key = ?", MAPPER, key).stream().findFirst();
+    /** Exact matches for many keys in one query. */
+    public Map<String, Sponsor> findByKeys(Collection<String> keys) {
+        Map<String, Sponsor> found = new HashMap<>();
+        if (keys.isEmpty()) {
+            return found;
+        }
+        jdbc.query("SELECT * FROM h1b_sponsors WHERE employer_key = ANY(?)",
+                ps -> ps.setArray(1, ps.getConnection().createArrayOf("varchar", keys.toArray())),
+                (ResultSet rs) -> {
+                    Sponsor s = MAPPER.mapRow(rs, 0);
+                    found.put(s.employerKey(), s);
+                });
+        return found;
     }
 
-    /** Employers whose name starts with the given words, e.g. "AMAZON" -> "AMAZON WEB SERVICES". */
-    public List<Sponsor> findByKeyPrefix(String key, int limit) {
-        return jdbc.query("""
-                SELECT * FROM h1b_sponsors
-                WHERE employer_key LIKE ?
-                ORDER BY total_filings DESC, employer_key
-                LIMIT ?""", MAPPER, key + " %", limit);
+    /**
+     * For each key, the employers whose name starts with it as whole words ("AMAZON" -> "AMAZON WEB SERVICES"),
+     * largest first, all in one query. The prefix is a byte-wise range, key + ' ' up to key + '!' (the next byte
+     * after a space), so the varchar_pattern_ops index serves it even as a parameterized query, which LIKE ? cannot.
+     */
+    public Map<String, List<Sponsor>> findByKeyPrefixes(Collection<String> keys, int limitEach) {
+        Map<String, List<Sponsor>> found = new HashMap<>();
+        if (keys.isEmpty()) {
+            return found;
+        }
+        jdbc.query("""
+                SELECT q.key AS query_key, s.*
+                FROM unnest(?) AS q(key)
+                CROSS JOIN LATERAL (
+                    SELECT * FROM h1b_sponsors
+                    WHERE employer_key ~>=~ (q.key || ' ') AND employer_key ~<~ (q.key || '!')
+                    ORDER BY total_filings DESC, employer_key
+                    LIMIT ?) s""",
+                ps -> {
+                    ps.setArray(1, ps.getConnection().createArrayOf("varchar", keys.toArray()));
+                    ps.setInt(2, limitEach);
+                },
+                (ResultSet rs) -> {
+                    found.computeIfAbsent(rs.getString("query_key"), k -> new ArrayList<>()).add(MAPPER.mapRow(rs, 0));
+                });
+        return found;
     }
 
     public long count() {

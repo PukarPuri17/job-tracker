@@ -1,11 +1,13 @@
 package com.pukarpuri.jobtracker.application;
 
+import com.pukarpuri.jobtracker.sponsor.SponsorLookup;
 import com.pukarpuri.jobtracker.sponsor.SponsorService;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Transactional(readOnly = true)
@@ -26,7 +28,9 @@ public class JobApplicationService {
         List<JobApplication> found = status == null
                 ? repository.findByUserId(userId, NEWEST_FIRST)
                 : repository.findByUserIdAndStatus(userId, status, NEWEST_FIRST);
-        return found.stream().map(this::toResponse).toList();
+        // One batched sponsor lookup for the whole list, not one per row (an N+1 query pattern).
+        Map<String, SponsorLookup> lookups = sponsors.lookupAll(found.stream().map(JobApplication::getCompany).toList());
+        return found.stream().map(a -> ApplicationResponse.from(a, lookups.get(a.getCompany()))).toList();
     }
 
     public ApplicationResponse get(Long userId, Long id) {
