@@ -16,6 +16,7 @@ public record ApplicationRequest(
         @Size(max = 200) String location,
         @Size(max = 1000) @Pattern(regexp = "^(https?://.*)?$", message = "must start with http:// or https://") String jobUrl,
         @PastOrPresent LocalDate appliedDate,
-        @Size(max = 4000) String notes
+        @Size(max = 4000) String notes,
+        @Size(max = 20000) String description
 ) {
 }

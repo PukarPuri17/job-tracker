@@ -10,6 +10,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -47,6 +49,15 @@ public class JobApplication {
 
     @Column(length = 4000)
     private String notes;
+
+    /** The job posting text, for resume matching. */
+    @Column(columnDefinition = "text")
+    private String description;
+
+    /** Embedding of description; recomputed only when description changes. */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "description_embedding", columnDefinition = "real[]")
+    private float[] descriptionEmbedding;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -92,6 +103,13 @@ public class JobApplication {
     public void setAppliedDate(LocalDate appliedDate) { this.appliedDate = appliedDate; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
+    public String getDescription() { return description; }
+    public float[] getDescriptionEmbedding() { return descriptionEmbedding; }
+
+    public void setDescription(String description, float[] embedding) {
+        this.description = description;
+        this.descriptionEmbedding = embedding;
+    }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
 }

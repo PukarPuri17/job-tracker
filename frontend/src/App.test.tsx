@@ -20,7 +20,8 @@ function mockServer(handler: Handler) {
     return handler(url, init)
       ?? (url === '/api/auth/me' ? json({ authenticated: false, user: null })
         : url.startsWith('/api/sponsors/') ? json({ query: '', matchType: 'NONE', matches: [], dataPeriod: 'FY2026 Q4' })
-          : json([]))
+          : url === '/api/resume' ? new Response(null, { status: 204 })
+            : json([]))
   })
 }
 

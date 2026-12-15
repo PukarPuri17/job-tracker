@@ -30,7 +30,7 @@ function hintText(hint: SponsorLookup): string {
 }
 
 const EMPTY: ApplicationInput = {
-  company: '', role: '', status: 'APPLIED', location: '', jobUrl: '', appliedDate: '', notes: '',
+  company: '', role: '', status: 'APPLIED', location: '', jobUrl: '', appliedDate: '', notes: '', description: '',
 }
 
 interface Props {
@@ -105,6 +105,9 @@ export function ApplicationForm({ onSubmit }: Props) {
       </div>
       {field('notes', 'Notes',
         <textarea rows={2} value={form.notes} onChange={e => set('notes')(e.target.value)} />)}
+      {field('description', 'Job description (paste the posting to match it against your resume)',
+        <textarea rows={4} value={form.description} maxLength={20000}
+          onChange={e => set('description')(e.target.value)} />)}
       </fieldset>
       {formError && <p className="error" role="alert">{formError}</p>}
       <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Add application'}</button>

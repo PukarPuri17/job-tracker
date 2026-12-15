@@ -25,6 +25,7 @@ RUN useradd --system --uid 10001 app
 WORKDIR /app
 COPY --from=backend /build/target/*.jar app.jar
 USER app
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
+# 60%, not 75%: the embedding model (ONNX Runtime) uses native memory outside the Java heap
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60"
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

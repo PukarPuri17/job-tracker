@@ -1,0 +1,119 @@
+# One skill per line: the name shown to users, then other ways postings write it. Matching ignores case,
+# except names of 1-2 characters (R, ML), which must match exactly. Lines starting with # are ignored.
+# Aliases that are also everyday words ("rest", "spring", "go", "express", "node") are left out on purpose.
+# Languages
+Java
+Python
+JavaScript|JS|ECMAScript
+TypeScript
+C++|cpp
+C#|csharp
+Golang
+Rust
+Kotlin
+Swift
+Ruby
+PHP
+Scala
+R
+SQL
+Bash|shell scripting|shell script
+PowerShell
+HTML
+CSS|Sass|SCSS
+# Back end and front end
+Spring Boot|Spring Framework|Spring MVC
+Node.js|NodeJS
+Django
+Flask
+FastAPI
+.NET|ASP.NET|dotnet
+React|React.js|ReactJS
+Angular
+Vue|Vue.js
+Next.js
+REST APIs|REST API|RESTful
+GraphQL
+gRPC
+Microservices|microservice
+# Data
+PostgreSQL|Postgres
+MySQL
+SQL Server|MSSQL|T-SQL
+Oracle
+MongoDB
+Redis
+Elasticsearch
+Snowflake
+BigQuery
+Redshift
+Databricks
+Apache Spark|Spark|PySpark
+Kafka
+Airflow
+dbt
+Hadoop
+ETL|ELT|data pipelines|data pipeline
+Data warehouse|data warehousing
+Data modeling|data modelling|dimensional modeling
+pandas
+NumPy
+Excel|spreadsheets|VLOOKUP|pivot tables
+Tableau
+Power BI|PowerBI
+Looker
+Statistics|statistical analysis|hypothesis testing
+A/B testing|AB testing|experimentation
+Machine learning|ML
+Deep learning
+PyTorch
+TensorFlow
+scikit-learn|sklearn
+NLP|natural language processing
+LLMs|large language models|LLM
+# Cloud and operations
+AWS|Amazon Web Services
+Azure
+GCP|Google Cloud
+Docker|containers
+Kubernetes|K8s
+Terraform
+Ansible
+CI/CD|continuous integration|continuous delivery
+GitHub Actions
+Jenkins
+Linux|Unix
+Git
+Monitoring|observability
+Prometheus
+Grafana
+Networking|TCP/IP|DNS|DHCP|VPN
+# Testing and quality
+Unit testing|unit tests|JUnit|pytest
+Test automation|automated testing|automated tests
+Selenium
+Playwright
+Cypress
+Postman
+Load testing|performance testing|JMeter|Locust|k6
+Regression testing
+Manual testing|test cases|test plans
+Bug tracking|Jira|defect tracking
+API testing
+# IT support
+Active Directory|AD DS
+Windows Server
+Windows
+macOS
+Microsoft 365|Office 365|M365
+Group Policy|GPO
+Help desk|helpdesk|service desk
+Ticketing|ServiceNow|Zendesk|osTicket
+Troubleshooting
+Hardware|laptops|printers
+# Ways of working
+Agile|Scrum|Kanban
+Code review|code reviews
+System design|distributed systems
+Data structures|algorithms
+Security|OWASP|authentication

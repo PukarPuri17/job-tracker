@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, STATUSES, STATUS_LABELS, toInput, type Application, type ApplicationInput, type Status, type User } from './api'
 import { ApplicationForm } from './ApplicationForm'
 import { ApplicationList } from './ApplicationList'
+import { ResumePanel } from './ResumePanel'
 
 interface Props {
   user: User
@@ -29,6 +30,9 @@ export function Tracker({ user, onLogout }: Props) {
     return () => { cancelled = true; clearTimeout(timer) }
   }, [query])
 
+  // a new resume changes every match, so the list is fetched again after a save
+  const [version, setVersion] = useState(0)
+
   useEffect(() => {
     let cancelled = false   // ignore a late response if the component has unmounted
     api.list()
@@ -36,7 +40,7 @@ export function Tracker({ user, onLogout }: Props) {
       .catch(() => { if (!cancelled) setError('Could not reach the server. Is the back end running?') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [])
+  }, [version])
 
   async function handleCreate(input: ApplicationInput) {
     const created = await api.create(input)
@@ -102,7 +106,10 @@ export function Tracker({ user, onLogout }: Props) {
       {error && <p className="error banner" role="alert">{error}</p>}
 
       <div className="layout">
-        <ApplicationForm onSubmit={handleCreate} />
+        <div className="side">
+          <ResumePanel onSaved={() => setVersion(v => v + 1)} />
+          <ApplicationForm onSubmit={handleCreate} />
+        </div>
         <section aria-label="Your applications">
           {loading ? <p className="empty">Loading…</p>
             : <ApplicationList applications={shown} onStatusChange={handleStatusChange} onDelete={handleDelete} />}

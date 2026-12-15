@@ -29,8 +29,18 @@ export interface SponsorLookup {
   dataPeriod: string
 }
 
+/** How well the saved resume fits a posting (computed on the server). */
+export interface Match {
+  fit: 'STRONG' | 'PARTIAL' | 'WEAK'
+  score: number
+  matchedSkills: string[]
+  missingSkills: string[]
+}
+
 export interface Application {
   sponsor: SponsorInfo | null
+  match: Match | null
+  description: string | null
   id: number
   company: string
   role: string
@@ -51,6 +61,7 @@ export interface ApplicationInput {
   jobUrl?: string
   appliedDate?: string
   notes?: string
+  description?: string
 }
 
 /** Thrown for non-2xx responses; carries the API's per-field validation messages. */
@@ -121,6 +132,7 @@ function clean(input: ApplicationInput) {
     jobUrl: blankToNull(input.jobUrl),
     appliedDate: blankToNull(input.appliedDate),
     notes: blankToNull(input.notes),
+    description: blankToNull(input.description),
   }
 }
 
@@ -134,6 +146,13 @@ export const api = {
   remove: (id: number) => request<void>(`${BASE}/${id}`, { method: 'DELETE' }),
   lookupSponsor: (company: string) =>
     request<SponsorLookup>(`/api/sponsors/lookup?company=${encodeURIComponent(company)}`),
+}
+
+export const resume = {
+  /** null when no resume has been saved yet (the API answers 204). */
+  get: () => request<{ content: string; updatedAt: string } | undefined>('/api/resume').then(r => r ?? null),
+  save: (content: string) =>
+    request<{ content: string; updatedAt: string }>('/api/resume', { method: 'PUT', body: JSON.stringify({ content }) }),
 }
 
 export interface User {
@@ -162,5 +181,6 @@ export function toInput(a: Application): ApplicationInput {
     jobUrl: a.jobUrl ?? '',
     appliedDate: a.appliedDate ?? '',
     notes: a.notes ?? '',
+    description: a.description ?? '',
   }
 }

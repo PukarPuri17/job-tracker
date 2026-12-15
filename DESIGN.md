@@ -99,3 +99,58 @@ Password guessing is slowed by token buckets (`TokenBuckets`, `LoginRateLimiter`
   query time.
 - The first run of the load test reported 99.99% errors. The cause was the test, not the app: k6 clears cookies
   between iterations by default, so every request after the first was signed out (`noCookiesReset: true`).
+
+## 7. Resume-to-job matching
+
+Paste a resume once and the job posting into each application; every application then shows **Strong / Partial /
+Weak match** and the skills the posting asks for that the resume does not show.
+
+**How a match is scored**
+
+- **Meaning:** both texts become 384-number vectors with **all-MiniLM-L6-v2** (Apache-2.0, int8-quantized ONNX,
+  23 MB), run **inside the app with ONNX Runtime**. No external AI API: resumes never leave the server, there is
+  no per-request cost, and results are repeatable. Cosine similarity of the two vectors measures closeness.
+- The model reads at most 128 tokens at a time, so longer text is cut into 126-token windows, each window is
+  embedded (mean of its token vectors), and the windows are averaged (`Embedder`).
+- The BERT word-piece tokenizer is about 100 lines of Java (`WordPieceTokenizer`) instead of a native library.
+  The output was checked against the Python onnxruntime reference (`EmbedderTest`).
+- **Skills:** a dictionary of about 110 skills with aliases (`skills.txt`) is matched as whole words ("Java" does
+  not match inside "JavaScript"). Aliases that are everyday words ("rest", "spring", "go") are left out on purpose.
+- **Score** = 0.8 x similarity + 0.2 x share of the posting's skills found in the resume. A posting that names no
+  known skill is scored on meaning alone.
+
+**Evaluation** (`MatchEvalTest`, run with `-Deval=true`): a synthetic set of 12 resumes and 34 postings in 8 job
+families, written for this project. Every posting is ranked for every resume and compared with the labels (same
+family = 2, adjacent family such as backend/frontend = 1, other = 0):
+
+| method | NDCG@5 | precision@5 |
+|---|---:|---:|
+| TF-IDF keyword matching (baseline) | 0.827 | 0.733 |
+| skills coverage only | 0.781 | 0.617 |
+| embeddings only | 0.885 | 0.783 |
+| **0.8 embeddings + 0.2 skills (used)** | **0.908** | **0.817** |
+
+- Embeddings beat keyword matching because postings and resumes describe the same work in different words
+  ("help desk tickets" vs "resolved 30 tickets a day").
+- **Caveats, honestly:** the set is small and written by the same person who labeled it; the blend weight was picked
+  on this same set, so 0.908 is optimistic (blends from 0.5 to 0.9 all land between 0.87 and 0.91, within noise).
+  It shows the method works and beats a baseline; it is not a benchmark.
+- The labels use score ranges from the same run: same-family postings had a median score of 0.43, adjacent 0.26,
+  unrelated 0.16, and the ranges overlap. So the app shows a label (Strong from 0.45, Partial from 0.30) and the
+  missing skills, not a percentage that would look like a verdict.
+
+**Design decisions**
+
+- **No pgvector.** Vectors are stored as `REAL[]` and compared in Java: a user has at most a few hundred
+  applications, so scoring all of them takes well under a millisecond, and the tests keep running on embedded
+  PostgreSQL with no extension. pgvector with an HNSW index becomes worth it for search across many users' data,
+  for example ranking thousands of postings for one resume.
+- **Embed on write, not on read.** A posting is embedded when it is saved (and again only if its text or role
+  changes); the resume when it is saved. Listing applications only does dot products.
+- **No database connection is held while the model runs**: create and update run outside a transaction, and each
+  repository call opens its own.
+- Measured cost: about 15-20 ms per text on a laptop core, on one thread (`setIntraOpNumThreads(1)`, as the free
+  host has a fraction of a CPU). The JVM heap share was lowered from 75% to 60% of the container's memory, so the
+  model's native memory fits beside it.
+- **Known limits:** the skills list is hand-made and English-only; a resume is plain text (no PDF parsing); long
+  texts are truncated after 32 windows (about 3,000 words).

@@ -1,5 +1,6 @@
 package com.pukarpuri.jobtracker.application;
 
+import com.pukarpuri.jobtracker.match.MatchService;
 import com.pukarpuri.jobtracker.sponsor.SponsorLookup;
 
 import java.time.LocalDate;
@@ -15,9 +16,11 @@ public record ApplicationResponse(
         String jobUrl,
         LocalDate appliedDate,
         String notes,
+        String description,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
-        SponsorInfo sponsor
+        SponsorInfo sponsor,
+        MatchService.Match match   // null without a saved resume or a job description
 ) {
 
     /** H-1B sponsorship summary for the application's company. */
@@ -38,9 +41,9 @@ public record ApplicationResponse(
         }
     }
 
-    static ApplicationResponse from(JobApplication a, SponsorLookup lookup) {
+    static ApplicationResponse from(JobApplication a, SponsorLookup lookup, MatchService.Match match) {
         return new ApplicationResponse(a.getId(), a.getCompany(), a.getRole(), a.getStatus(), a.getLocation(),
-                a.getJobUrl(), a.getAppliedDate(), a.getNotes(), a.getCreatedAt(), a.getUpdatedAt(),
-                SponsorInfo.from(lookup));
+                a.getJobUrl(), a.getAppliedDate(), a.getNotes(), a.getDescription(),
+                a.getCreatedAt(), a.getUpdatedAt(), SponsorInfo.from(lookup), match);
     }
 }

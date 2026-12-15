@@ -96,3 +96,17 @@ button[disabled] { opacity: 0.6; cursor: default; }
 
 .status-offer { border-color: var(--accent); }
 .status-rejected, .status-withdrawn { color: var(--muted); }
+
+/* Resume panel and match badge */
+.side { display: flex; flex-direction: column; gap: 20px; }
+.resume { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.resume[open] { gap: 12px; }
+.resume summary { cursor: pointer; display: flex; flex-direction: column; gap: 2px; list-style: none; }
+.resume summary::-webkit-details-marker { display: none; }
+.resume summary h2 { font-size: 1.05rem; }
+.resume summary .meta { margin-top: 0; }
+.resume > .field, .resume > button, .resume > .error { margin-top: 12px; }
+.match { font-size: 0.85rem; margin-top: 6px; color: var(--muted); }
+.match strong { font-weight: 600; }
+.match-strong strong { color: var(--accent); }
+.match-partial strong { color: var(--text); }

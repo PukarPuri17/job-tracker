@@ -11,7 +11,7 @@ function app(overrides: Partial<Application>): Application {
   return {
     id: 1, company: 'Best Buy', role: 'Software Engineer I', status: 'APPLIED',
     location: 'Richfield, MN', jobUrl: null, appliedDate: '2026-11-28', notes: null,
-    createdAt: '2026-12-01T03:00:00', updatedAt: '2026-12-01T03:00:00', sponsor: null, ...overrides,
+    createdAt: '2026-12-01T03:00:00', updatedAt: '2026-12-01T03:00:00', sponsor: null, match: null, description: null, ...overrides,
   }
 }
 
@@ -26,7 +26,9 @@ function json(body: unknown, status = 200) {
 /** Replaces fetch with a fake back end; returns the mock so tests can check what was sent. */
 function mockApi(handler: (url: string, init?: RequestInit) => Response) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
-    String(input).startsWith('/api/sponsors/') ? json(NO_SPONSOR) : handler(String(input), init))
+    String(input).startsWith('/api/sponsors/') ? json(NO_SPONSOR)
+      : String(input) === '/api/resume' && !init?.method ? json(null, 204)   // no resume saved yet
+      : handler(String(input), init))
 }
 
 describe('Tracker (signed in)', () => {
@@ -113,7 +115,7 @@ describe('Tracker (signed in)', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async input => String(input).startsWith('/api/sponsors/')
       ? json({ query: 'Amazon', matchType: 'SIMILAR', dataPeriod: 'FY2026 Q4',
           matches: [{ employerName: 'AMAZON.COM SERVICES LLC', totalFilings: 3601, entryTechFilings: 202, medianEntryWage: 136100 }] })
-      : json([]))
+      : String(input) === '/api/resume' ? json(null, 204) : json([]))
     render(<App />)
     await screen.findByText('No applications here yet.')
 
@@ -147,5 +149,34 @@ describe('Tracker (signed in)', () => {
     const searches = fetch.mock.calls.filter(([u]) => String(u).includes('/search?'))
     expect(searches).toHaveLength(1)   // debounced: one request, not one per key
     expect(String(searches[0][0])).toContain('q=analysts')
+  })
+
+  it('shows how well the resume matches and which skills are missing', async () => {
+    mockApi(() => json([app({
+      match: { fit: 'STRONG', score: 61, matchedSkills: ['Java'], missingSkills: ['Kubernetes', 'Kafka'] },
+    })]))
+    render(<App />)
+
+    expect(await screen.findByText('Strong match')).toBeInTheDocument()
+    expect(screen.getByText(/missing: Kubernetes, Kafka/)).toBeInTheDocument()
+  })
+
+  it('saves the resume and reloads the list so matches update', async () => {
+    let lists = 0
+    const fetch = mockApi(url => {
+      if (url === '/api/resume') return json({ content: 'Java developer', updatedAt: '2026-12-15T10:00:00' })
+      if (url === '/api/applications') lists++
+      return json([])
+    })
+    render(<App />)
+    await screen.findByText('No applications here yet.')
+
+    await userEvent.type(screen.getByLabelText('Paste your resume as text'), 'Java developer')
+    await userEvent.click(screen.getByRole('button', { name: 'Save resume' }))
+
+    expect(await screen.findByText('Saved 2026-12-15')).toBeInTheDocument()
+    const put = fetch.mock.calls.find(([u, i]) => u === '/api/resume' && i?.method === 'PUT')
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ content: 'Java developer' })
+    expect(lists).toBe(2)
   })
 })

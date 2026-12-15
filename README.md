@@ -19,6 +19,7 @@ It runs on a free instance that sleeps when idle, so the first visit can take up
 | Front end | React 19, TypeScript, Vite |
 | Tests | JUnit 5 + Spring MockMvc on real PostgreSQL 17 (embedded), Vitest + Testing Library (UI), k6 load test |
 | Ops | Micrometer + Prometheus metrics, GitHub Actions (CI, load test) |
+| Matching | all-MiniLM-L6-v2 embeddings run in-process with ONNX Runtime (no external AI API) |
 | Dev setup | Docker Compose, Maven wrapper |
 
 ## API
@@ -33,7 +34,8 @@ All `/api/applications` and `/api/sponsors` endpoints require sign-in, and each 
 | GET | `/api/auth/me` | Current user, or `authenticated: false` |
 | GET | `/api/applications?status=APPLIED` | List applications, newest first, optional status filter |
 | GET | `/api/applications/search?q=data analyst -intern` | Full-text search (stemmed, ranked, web-search syntax) |
-| GET | `/api/applications/{id}` | Get one application |
+| GET | `/api/applications/{id}` | Get one application (with its resume match) |
+| GET / PUT / DELETE | `/api/resume` | The user's resume text, used for matching (GET is 204 when none) |
 | POST | `/api/applications` | Create (201 + `Location` header) |
 | PUT | `/api/applications/{id}` | Update |
 | DELETE | `/api/applications/{id}` | Delete (204) |
@@ -72,6 +74,16 @@ and exported with [`scripts/export_sponsors.py`](scripts/export_sponsors.py) (21
 - **No account enumeration.** Wrong password and unknown email give the same 401 message.
 - **Rate-limited sign-in.** 5 attempts per email, then 1 a minute; 30 per client IP, then 1 every 2 s. Checked before BCrypt.
 - **Ownership on every query.** Repository methods all take the owner's id; another user's application returns 404, the same as one that does not exist.
+
+## Resume matching
+
+Paste your resume once and the job posting into each application. Each application then shows how well it fits
+(Strong, Partial or Weak) and which skills the posting asks for that your resume does not show, for example
+"Strong match · missing: Kafka, Kubernetes".
+
+It runs a small open-source embedding model (all-MiniLM-L6-v2) inside the app, so resumes are never sent to an AI
+service. On a synthetic evaluation set of 12 resumes and 34 postings it ranks relevant jobs better than keyword
+matching (NDCG@5 0.908 vs 0.827). How it works, the evaluation and its limits: [DESIGN.md](DESIGN.md#7-resume-to-job-matching).
 
 ## Performance
 
@@ -127,9 +139,9 @@ npm test                             # front-end tests
 
 - [x] REST API for job applications, with validation and error handling
 - [x] PostgreSQL + Flyway, Docker Compose for local development
-- [x] Back-end tests (46 passing, on real PostgreSQL)
+- [x] Back-end tests (56 passing, on real PostgreSQL)
 - [x] React front end: add applications, filter by status, change status, delete; field-level error messages
-- [x] Front-end tests (17 passing)
+- [x] Front-end tests (19 passing)
 - [x] H-1B sponsor lookup: badge on every application, live hint while typing a company
 - [x] User accounts: sign up, sign in, sign out; each user sees only their own applications
 - [x] CI: GitHub Actions builds and tests the back end and front end on every push
@@ -139,6 +151,7 @@ npm test                             # front-end tests
 - [x] Full-text search with a search box in the UI
 - [x] Sponsor data import job: validated, diff-applied, idempotent, recorded
 - [x] Rate-limited sign-in; Prometheus metrics; k6 load test in CI
+- [x] Resume-to-job matching with a local embedding model, evaluated against a keyword baseline
 
 ## Deployment
 
