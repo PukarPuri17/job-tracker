@@ -22,7 +22,7 @@ jobs:
           java-version: "21"
           cache: maven
 
-      # Tests use an in-memory H2 database in PostgreSQL mode, so no database service is needed.
+      # Tests start a real PostgreSQL 17 from embedded binaries (TestDatabase), so no database service is needed.
       - name: Build and test
         run: ./mvnw -B verify
 

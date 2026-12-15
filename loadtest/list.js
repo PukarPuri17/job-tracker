@@ -16,7 +16,12 @@ export const options = {
   scenarios: {
     list: { executor: 'constant-vus', vus: 20, duration: '60s' },
   },
-  thresholds: { 'http_req_failed{name:list}': ['rate<0.01'] },
+  // Thresholds also make k6 export these per-endpoint numbers in the summary.
+  thresholds: {
+    'http_req_failed{name:list}': ['rate<0.01'],
+    'http_req_duration{name:list}': ['p(95)<10000'],
+    'http_reqs{name:list}': ['count>0'],
+  },
   summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
 };
 

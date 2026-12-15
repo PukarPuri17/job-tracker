@@ -47,7 +47,7 @@ jobs:
           for v in ("before", "after"):
               m = json.load(open(f"loadtest/{v}.json"))["metrics"]
               d = m["http_req_duration{name:list}"]
-              rows.append((v, m["iterations"]["rate"], d["med"], d["p(95)"], d["p(99)"], m["http_req_failed{name:list}"]["value"]))
+              rows.append((v, m["http_reqs{name:list}"]["rate"], d["med"], d["p(95)"], d["p(99)"], m["http_req_failed{name:list}"]["value"]))
           print("### GET /api/applications, 20 users x 60 applications, 60 s\n")
           print("| version | requests/s | median ms | p95 ms | p99 ms | errors |\n|---|---:|---:|---:|---:|---:|")
           for v, rps, med, p95, p99, err in rows:
