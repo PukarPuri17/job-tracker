@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.context.WebApplicationContext;
@@ -39,7 +40,7 @@ class SponsorApiTest {
 
     @Test
     void loaderImportsEveryRowOfTheBundledFile() throws Exception {
-        assertThat(sponsors.count()).isEqualTo(SponsorDataLoader.read().size()).isGreaterThan(20_000);
+        assertThat(sponsors.count()).isEqualTo(SponsorImporter.parse(new ClassPathResource(SponsorImporter.DATA_FILE).getContentAsByteArray()).size()).isGreaterThan(20_000);
     }
 
     @Test

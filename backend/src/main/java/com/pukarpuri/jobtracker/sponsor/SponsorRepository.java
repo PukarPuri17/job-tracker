@@ -76,18 +76,4 @@ public class SponsorRepository {
         Long n = jdbc.queryForObject("SELECT count(*) FROM h1b_sponsors", Long.class);
         return n == null ? 0 : n;
     }
-
-    public void insertAll(List<Sponsor> sponsors) {
-        jdbc.batchUpdate("""
-                INSERT INTO h1b_sponsors
-                (employer_key, employer_name, total_filings, entry_tech_filings, median_entry_wage, main_job_family)
-                VALUES (?, ?, ?, ?, ?, ?)""", sponsors, 1000, (ps, s) -> {
-            ps.setString(1, s.employerKey());
-            ps.setString(2, s.employerName());
-            ps.setInt(3, s.totalFilings());
-            ps.setInt(4, s.entryTechFilings());
-            ps.setObject(5, s.medianEntryWage());
-            ps.setString(6, s.mainJobFamily());
-        });
-    }
 }
