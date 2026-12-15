@@ -41,6 +41,8 @@ h1, h2, h3, p { margin: 0; }
 .header h1 { font-size: 1.6rem; }
 .subtitle { color: var(--muted); margin-top: 4px; }
 
+.search { width: 100%; margin-bottom: 16px; }
+.filters[hidden] { display: none; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
 .chip {
   border: 1px solid var(--border); background: var(--surface); color: var(--text);

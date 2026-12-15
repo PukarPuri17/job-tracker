@@ -131,4 +131,21 @@ describe('Tracker (signed in)', () => {
     render(<App />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server')
   })
+
+  it('searches on the server after typing pauses and shows only the matches', async () => {
+    const fetch = mockApi(url => url.includes('/search?')
+      ? json([app({ id: 2, company: 'Target', role: 'Data Analyst' })])
+      : json([app({ id: 2, company: 'Target', role: 'Data Analyst' }), app({ id: 1 })]))
+    render(<App />)
+    await screen.findByText('Best Buy')
+
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search applications' }), 'analysts')
+
+    await screen.findByRole('list', { name: 'Applications' })
+    await vi.waitFor(() => expect(screen.queryByText('Best Buy')).not.toBeInTheDocument())
+    expect(screen.getByText('Target')).toBeInTheDocument()
+    const searches = fetch.mock.calls.filter(([u]) => String(u).includes('/search?'))
+    expect(searches).toHaveLength(1)   // debounced: one request, not one per key
+    expect(String(searches[0][0])).toContain('q=analysts')
+  })
 })

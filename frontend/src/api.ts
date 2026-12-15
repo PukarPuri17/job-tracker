@@ -126,6 +126,7 @@ function clean(input: ApplicationInput) {
 
 export const api = {
   list: (status?: Status) => request<Application[]>(status ? `${BASE}?status=${status}` : BASE),
+  search: (q: string) => request<Application[]>(`${BASE}/search?q=${encodeURIComponent(q)}`),
   create: (input: ApplicationInput) =>
     request<Application>(BASE, { method: 'POST', body: JSON.stringify(clean(input)) }),
   update: (id: number, input: ApplicationInput) =>

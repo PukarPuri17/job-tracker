@@ -154,4 +154,37 @@ class JobApplicationApiTest {
                         .value("AMAZON.COM SERVICES LLC"))
                 .andExpect(jsonPath("$[?(@.company == 'Zzyzx Imaginary Widgets')].sponsor.matchType").value("NONE"));
     }
+
+    @Test
+    void searchFindsStemmedWordsAcrossFieldsBestMatchFirst() throws Exception {
+        create("Target", "Data Analyst", "APPLIED");                  // body(): notes "Referred by a classmate"
+        create("Best Buy", "Software Engineer I", "APPLIED");
+        mvc.perform(post("/api/applications").contentType(MediaType.APPLICATION_JSON).content("""
+                {"company": "3M", "role": "QA Engineer", "status": "SAVED", "notes": "ask about the analytics team"}
+                """)).andExpect(status().isCreated());
+
+        mvc.perform(get("/api/applications/search").param("q", "analysts"))      // stemming: analysts -> analyst
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].company").value("Target"));
+        mvc.perform(get("/api/applications/search").param("q", "engineer -QA"))  // web-search syntax
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].company").value("Best Buy"))
+                .andExpect(jsonPath("$[0].sponsor.matchType").value("EXACT"));
+        mvc.perform(get("/api/applications/search").param("q", "engineer"))      // role (weight A) beats notes
+                .andExpect(jsonPath("$", hasSize(2)));
+        mvc.perform(get("/api/applications/search").param("q", "(((\"&|!"))     // junk never errors
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/applications/search").param("q", " "))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void searchNeverReturnsAnotherUsersApplications() throws Exception {
+        create("Target", "Data Analyst", "APPLIED");
+        MockMvc other = TestUsers.mvcAs(context, TestUsers.create(users, "other@example.com"));
+        other.perform(get("/api/applications/search").param("q", "analyst"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
 }

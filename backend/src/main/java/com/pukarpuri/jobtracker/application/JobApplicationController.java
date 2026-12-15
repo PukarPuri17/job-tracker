@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
@@ -34,6 +35,15 @@ public class JobApplicationController {
     public List<ApplicationResponse> list(@AuthenticationPrincipal AppUserPrincipal user,
             @RequestParam(required = false) ApplicationStatus status) {
         return service.list(user.id(), status);
+    }
+
+    /** GET /api/applications/search?q=data analyst -intern */
+    @GetMapping("/search")
+    public List<ApplicationResponse> search(@AuthenticationPrincipal AppUserPrincipal user, @RequestParam String q) {
+        if (q.isBlank() || q.length() > 200) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "q must be 1 to 200 characters");
+        }
+        return service.search(user.id(), q);
     }
 
     @GetMapping("/{id}")

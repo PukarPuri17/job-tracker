@@ -14,6 +14,20 @@ export function Tracker({ user, onLogout }: Props) {
   const [filter, setFilter] = useState<Status | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<Application[] | null>(null)
+
+  useEffect(() => {
+    const q = query.trim()
+    if (!q) return
+    let cancelled = false
+    const timer = setTimeout(() => {   // wait for a pause in typing instead of one request per key
+      api.search(q)
+        .then(found => { if (!cancelled) setResults(found) })
+        .catch(() => { if (!cancelled) setError('Search failed.') })
+    }, 250)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [query])
 
   useEffect(() => {
     let cancelled = false   // ignore a late response if the component has unmounted
@@ -32,7 +46,9 @@ export function Tracker({ user, onLogout }: Props) {
   async function handleStatusChange(app: Application, status: Status) {
     try {
       const updated = await api.update(app.id, { ...toInput(app), status })
-      setApplications(prev => prev.map(a => (a.id === updated.id ? updated : a)))
+      const swap = (list: Application[]) => list.map(a => (a.id === updated.id ? updated : a))
+      setApplications(swap)
+      setResults(prev => prev && swap(prev))
     } catch {
       setError(`Could not update ${app.company}.`)
     }
@@ -43,13 +59,15 @@ export function Tracker({ user, onLogout }: Props) {
     try {
       await api.remove(app.id)
       setApplications(prev => prev.filter(a => a.id !== app.id))
+      setResults(prev => prev && prev.filter(a => a.id !== app.id))
     } catch {
       setError(`Could not delete ${app.company}.`)
     }
   }
 
   const counts = STATUSES.map(s => ({ status: s, count: applications.filter(a => a.status === s).length }))
-  const shown = filter ? applications.filter(a => a.status === filter) : applications
+  const searching = query.trim() !== '' && results !== null
+  const shown = searching ? results : (filter ? applications.filter(a => a.status === filter) : applications)
 
   return (
     <main className="container">
@@ -66,7 +84,7 @@ export function Tracker({ user, onLogout }: Props) {
         </div>
       </header>
 
-      <nav className="filters" aria-label="Filter by status">
+      <nav className="filters" aria-label="Filter by status" hidden={searching}>
         <button type="button" className={filter === null ? 'chip active' : 'chip'} onClick={() => setFilter(null)}>
           All <span>{applications.length}</span>
         </button>
@@ -77,6 +95,9 @@ export function Tracker({ user, onLogout }: Props) {
           </button>
         ))}
       </nav>
+
+      <input type="search" className="search" placeholder="Search company, role, location, notes"
+        aria-label="Search applications" value={query} onChange={e => setQuery(e.target.value)} maxLength={200} />
 
       {error && <p className="error banner" role="alert">{error}</p>}
 

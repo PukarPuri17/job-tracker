@@ -28,9 +28,11 @@ public class JobApplicationService {
         List<JobApplication> found = status == null
                 ? repository.findByUserId(userId, NEWEST_FIRST)
                 : repository.findByUserIdAndStatus(userId, status, NEWEST_FIRST);
-        // One batched sponsor lookup for the whole list, not one per row (an N+1 query pattern).
-        Map<String, SponsorLookup> lookups = sponsors.lookupAll(found.stream().map(JobApplication::getCompany).toList());
-        return found.stream().map(a -> ApplicationResponse.from(a, lookups.get(a.getCompany()))).toList();
+        return toResponses(found);
+    }
+
+    public List<ApplicationResponse> search(Long userId, String query) {
+        return toResponses(repository.search(userId, query.trim()));
     }
 
     public ApplicationResponse get(Long userId, Long id) {
@@ -57,6 +59,12 @@ public class JobApplicationService {
     @Transactional
     public void delete(Long userId, Long id) {
         repository.delete(find(userId, id));
+    }
+
+    /** One batched sponsor lookup for the whole list, not one per row (an N+1 query pattern). */
+    private List<ApplicationResponse> toResponses(List<JobApplication> found) {
+        Map<String, SponsorLookup> lookups = sponsors.lookupAll(found.stream().map(JobApplication::getCompany).toList());
+        return found.stream().map(a -> ApplicationResponse.from(a, lookups.get(a.getCompany()))).toList();
     }
 
     /** Every response carries the company's H-1B sponsorship summary. */
