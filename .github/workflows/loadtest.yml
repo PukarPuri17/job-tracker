@@ -34,7 +34,7 @@ jobs:
               ACTUATOR_ENDPOINTS=health,prometheus java -jar /tmp/$v.jar > /tmp/$v.log 2>&1 &
             echo $! > /tmp/$v.pid
             for i in $(seq 90); do curl -sf localhost:8080/actuator/health >/dev/null && break; sleep 1; done
-            docker run --rm --network host -v "$PWD/loadtest:/s" grafana/k6:0.57.0 run -e BASE=http://localhost:8080 \
+            docker run --rm --network host -u "$(id -u):$(id -g)" -v "$PWD/loadtest:/s" grafana/k6:0.57.0 run -e BASE=http://localhost:8080 \
               --summary-export=/s/$v.json /s/list.js
             curl -s localhost:8080/actuator/prometheus | grep -E '^auth_attempts|^http_server_requests_seconds_count.*applications' > loadtest/$v-metrics.txt || true
             kill $(cat /tmp/$v.pid); sleep 3

@@ -13,6 +13,7 @@ const PREFIX = ['Amazon', 'Goldman', 'Morgan', 'Ernst', 'Tata', 'Infosys', 'Cogn
   'American', 'Medtronic', 'Optum', 'Thomson', 'Boston', 'Johnson', 'Northrop', 'Lockheed', 'Booz', 'Dell'];
 
 export const options = {
+  noCookiesReset: true,   // keep each user's session cookie across iterations (k6 clears it by default)
   scenarios: {
     list: { executor: 'constant-vus', vus: 20, duration: '60s' },
   },
