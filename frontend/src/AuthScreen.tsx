@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError, auth, type User } from './api'
+import { friendlyError } from './format'
+import { Mark } from './icons'
 
 interface Props {
   onSignedIn: (user: User) => void
@@ -29,9 +31,9 @@ export function AuthScreen({ onSignedIn }: Props) {
       onSignedIn(user)
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fieldErrors ?? {}).length > 0) {
-        setErrors(err.fieldErrors)
+        setErrors(Object.fromEntries(Object.entries(err.fieldErrors).map(([f, m]) => [f, friendlyError(f, m)])))
       } else {
-        setFormError(err instanceof Error ? err.message : 'Something went wrong')
+        setFormError(err instanceof Error ? err.message : 'Something went wrong. Try again.')
       }
     } finally {
       setBusy(false)
@@ -45,45 +47,55 @@ export function AuthScreen({ onSignedIn }: Props) {
   }
 
   const fieldError = (name: string) =>
-    errors[name] && <small className="error" role="alert">{errors[name]}</small>
+    errors[name] && <small id={`${name}-error`} className="error" role="alert">{errors[name]}</small>
+  const described = (name: string, hint?: string) => ({
+    'aria-invalid': errors[name] ? true : undefined,
+    'aria-describedby': [errors[name] && `${name}-error`, hint].filter(Boolean).join(' ') || undefined,
+  })
 
   return (
     <main className="auth-page">
+      <div className="auth-intro">
+        <div className="brand"><Mark size={28} /><span className="brand-name">Job Application Tracker</span></div>
+        <p>Track every application from saved to offer, and see how well your resume fits each posting before you apply.</p>
+      </div>
       <form className="card form auth-card" onSubmit={handleSubmit} noValidate
         aria-label={registering ? 'Create account' : 'Sign in'}>
-        <h1>Job Application Tracker</h1>
-        <p className="subtitle">{registering ? 'Create your account' : 'Sign in to your applications'}</p>
+        <h1>{registering ? 'Create your account' : 'Sign in'}</h1>
 
         {registering && (
-          <label className="field">
-            <span>Name</span>
-            <input value={displayName} onChange={e => setDisplayName(e.target.value)} autoComplete="name" />
+          <div className="field">
+            <label className="label" htmlFor="auth-name">Name</label>
+            <input id="auth-name" value={displayName} onChange={e => setDisplayName(e.target.value)}
+              autoComplete="name" {...described('displayName')} />
             {fieldError('displayName')}
-          </label>
+          </div>
         )}
-        <label className="field">
-          <span>Email</span>
-          <input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" />
+        <div className="field">
+          <label className="label" htmlFor="auth-email">Email</label>
+          <input id="auth-email" type="email" value={email} onChange={e => setEmail(e.target.value)}
+            autoComplete="email" {...described('email')} />
           {fieldError('email')}
-        </label>
-        <label className="field">
-          <span>Password</span>
-          <input type="password" value={password} onChange={e => setPassword(e.target.value)}
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="auth-password">Password</label>
+          <input id="auth-password" type="password" value={password} onChange={e => setPassword(e.target.value)}
             autoComplete={registering ? 'new-password' : 'current-password'}
-            aria-describedby={registering ? 'password-hint' : undefined} />
+            {...described('password', registering ? 'password-hint' : undefined)} />
           {fieldError('password')}
-        </label>
-        {registering && !errors.password && (
-          <small id="password-hint" className="hint hint-none">At least 8 characters</small>
-        )}
+          {registering && !errors.password && <small id="password-hint" className="hint">At least 8 characters</small>}
+        </div>
 
         {formError && <p className="error" role="alert">{formError}</p>}
-        <button type="submit" disabled={busy}>
+        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
           {busy ? 'Please wait…' : registering ? 'Create account' : 'Sign in'}
         </button>
-        <button type="button" className="link" onClick={switchMode}>
-          {registering ? 'Already have an account? Sign in' : 'New here? Create an account'}
-        </button>
+        <p className="switch">
+          {registering ? 'Already have an account?' : 'New here?'}{' '}
+          <button type="button" className="link" onClick={switchMode}>
+            {registering ? 'Sign in' : 'Create an account'}
+          </button>
+        </p>
       </form>
     </main>
   )

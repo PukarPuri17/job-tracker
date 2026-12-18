@@ -31,6 +31,12 @@ function mockApi(handler: (url: string, init?: RequestInit) => Response) {
       : handler(String(input), init))
 }
 
+/** The form lives in a panel now: open it from the empty state's call to action. */
+async function openAddForm() {
+  await userEvent.click(await screen.findByRole('button', { name: 'Add your first application' }))
+  return screen.getByRole('form', { name: 'Add application' })
+}
+
 describe('Tracker (signed in)', () => {
   it('lists applications from the API with counts per status', async () => {
     mockApi(() => json([app({ id: 2, company: 'Target', status: 'INTERVIEWING' }), app({ id: 1 })]))
@@ -58,29 +64,46 @@ describe('Tracker (signed in)', () => {
     const fetch = mockApi((_url, init) =>
       init?.method === 'POST' ? json(app({ id: 7, company: '3M', role: 'QA Engineer' }), 201) : json([]))
     render(<App />)
-    await screen.findByText('No applications here yet.')
+    const form = await openAddForm()
 
-    await userEvent.type(screen.getByPlaceholderText('Best Buy'), '3M')
-    await userEvent.type(screen.getByPlaceholderText('Software Engineer I'), 'QA Engineer')
-    await userEvent.click(screen.getByRole('button', { name: 'Add application' }))
+    await userEvent.type(within(form).getByLabelText(/Company/), '3M')
+    await userEvent.type(within(form).getByLabelText(/Role/), 'QA Engineer')
+    await userEvent.click(within(form).getByRole('button', { name: 'Add application' }))
 
-    expect(await screen.findByText('3M')).toBeInTheDocument()
+    const list = await screen.findByRole('list', { name: 'Applications' })
+    expect(within(list).getByText('3M')).toBeInTheDocument()
     const sent = JSON.parse(fetch.mock.calls.find(c => c[1]?.method === 'POST')![1]!.body as string)
     expect(sent).toMatchObject({ company: '3M', role: 'QA Engineer', status: 'APPLIED', location: null })
   })
 
-  it('shows the API validation errors next to the right fields', async () => {
+  it('checks required fields before sending, and points at the first one', async () => {
+    const fetch = mockApi(() => json([]))
+    render(<App />)
+    const form = await openAddForm()
+
+    await userEvent.click(within(form).getByRole('button', { name: 'Add application' }))
+
+    const company = within(form).getByLabelText(/Company/)
+    expect(company).toHaveAttribute('aria-invalid', 'true')
+    expect(company).toHaveAccessibleDescription('Enter the company name')
+    await vi.waitFor(() => expect(company).toHaveFocus())
+    expect(fetch.mock.calls.some(c => c[1]?.method === 'POST')).toBe(false)
+  })
+
+  it('shows the API validation errors in plain words next to the right field', async () => {
     mockApi((_url, init) => init?.method === 'POST'
-      ? json({ detail: 'Validation failed', errors: { company: 'must not be blank' } }, 400)
+      ? json({ detail: 'Validation failed', errors: { location: 'size must be between 0 and 120' } }, 400)
       : json([]))
     render(<App />)
-    await screen.findByText('No applications here yet.')
+    const form = await openAddForm()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add application' }))
+    await userEvent.type(within(form).getByLabelText(/Company/), '3M')
+    await userEvent.type(within(form).getByLabelText(/Role/), 'QA Engineer')
+    await userEvent.click(within(form).getByRole('button', { name: 'Add application' }))
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('must not be blank')
-    expect(alert.closest('label')).toHaveTextContent('Company')
+    expect(alert).toHaveTextContent('Location size must be between 0 and 120')
+    expect(within(form).getByLabelText('Location')).toHaveAccessibleDescription('Location size must be between 0 and 120')
   })
 
   it('changing the status sends the full application with the new status', async () => {
@@ -98,6 +121,27 @@ describe('Tracker (signed in)', () => {
     expect(JSON.parse(put[1]!.body as string)).toMatchObject({ company: 'Best Buy', status: 'OFFER', location: 'Richfield, MN' })
   })
 
+  it('deletes without a confirm dialog, and Undo puts the application back', async () => {
+    const fetch = mockApi((_url, init) =>
+      init?.method === 'DELETE' ? json(null, 204)
+        : init?.method === 'POST' ? json(app({ id: 9 }), 201)
+          : json([app({})]))
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Best Buy' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Best Buy' }))
+
+    expect(await screen.findByText('Deleted Best Buy')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Applications' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+
+    const list = await screen.findByRole('list', { name: 'Applications' })
+    expect(within(list).getByText('Best Buy')).toBeInTheDocument()
+    const post = fetch.mock.calls.find(c => c[1]?.method === 'POST')!
+    expect(JSON.parse(post[1]!.body as string)).toMatchObject({ company: 'Best Buy', role: 'Software Engineer I', location: 'Richfield, MN' })
+  })
+
   it('shows each company’s H-1B sponsorship on its card', async () => {
     mockApi(() => json([
       app({ id: 2, company: 'Best Buy', sponsor: { matchType: 'EXACT', employerName: 'BEST BUY CO., INC.',
@@ -107,7 +151,12 @@ describe('Tracker (signed in)', () => {
     ]))
     render(<App />)
 
-    expect(await screen.findByText(/Sponsors H-1B · 39 filings · 5 entry-level tech \(median \$139k\)/)).toBeInTheDocument()
+    expect(await screen.findByText('H-1B sponsor')).toBeInTheDocument()   // a quiet tag on the card; one, not two
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open Best Buy' }))
+    expect(screen.getByText(/Sponsors H-1B · 39 filings · 5 entry-level tech \(median \$139k\)/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open Tiny Startup' }))
     expect(screen.getByText('No H-1B filings found (FY2026 Q4)')).toBeInTheDocument()
   })
 
@@ -117,9 +166,9 @@ describe('Tracker (signed in)', () => {
           matches: [{ employerName: 'AMAZON.COM SERVICES LLC', totalFilings: 3601, entryTechFilings: 202, medianEntryWage: 136100 }] })
       : String(input) === '/api/resume' ? json(null, 204) : json([]))
     render(<App />)
-    await screen.findByText('No applications here yet.')
+    const form = await openAddForm()
 
-    await userEvent.type(screen.getByPlaceholderText('Best Buy'), 'Amazon')
+    await userEvent.type(within(form).getByLabelText(/Company/), 'Amazon')
 
     expect(await screen.findByText(
       'Closest match AMAZON.COM SERVICES LLC: sponsors H-1B · 3601 filings, 202 entry-level tech (FY2026 Q4)')).toBeInTheDocument()
@@ -169,12 +218,12 @@ describe('Tracker (signed in)', () => {
       return json([])
     })
     render(<App />)
-    await screen.findByText('No applications here yet.')
+    await screen.findByText('Start your pipeline')
 
     await userEvent.type(screen.getByLabelText('Paste your resume as text'), 'Java developer')
     await userEvent.click(screen.getByRole('button', { name: 'Save resume' }))
 
-    expect(await screen.findByText('Saved 2026-12-15')).toBeInTheDocument()
+    expect(await screen.findByText(/^Saved Dec 15/)).toBeInTheDocument()
     const put = fetch.mock.calls.find(([u, i]) => u === '/api/resume' && i?.method === 'PUT')
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ content: 'Java developer' })
     expect(lists).toBe(2)

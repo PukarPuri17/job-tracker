@@ -76,7 +76,7 @@ describe('Signing in', () => {
       ? json({ detail: 'Validation failed', errors: { password: 'must be 8 to 72 characters' } }, 400) : undefined))
     render(<App />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'New here? Create an account' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Create an account' }))
     await userEvent.type(screen.getByLabelText('Name'), 'Pukar')
     await userEvent.type(screen.getByLabelText('Email'), 'pukar@example.com')
     await userEvent.type(screen.getByLabelText('Password'), 'short')
